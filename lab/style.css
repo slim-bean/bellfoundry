@@ -98,7 +98,8 @@ kbd { font: 11px var(--mono); border: 1px solid #2a1d0e50; padding: 3px 6px; bor
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: 28px; max-width: min(90%, 590px); width: max-content; background: #292a27; border: 1px solid #e4b77a55; box-shadow: 0 5px 30px #0008; z-index: 5; border-radius: 8px; padding: 12px 20px; }
 #notice:empty { display: none; }
 @media (min-width: 921px) and (max-height: 845px) {
-  .bench { padding: 18px 0 24px; } .panel { gap: 16px; } .spectrum { padding: 10px 0; }
+  .bench { padding: 18px 0 24px; } .panel { gap: 12px; } .spectrum { padding: 10px 0; }
+  .casting .control { gap: 7px; }
   .top { min-height: 70px; } #stage { height: 345px; } .dimensions { margin-bottom: 13px; }
   #chart { height: 97px; margin-top: 6px; }
 }

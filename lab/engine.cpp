@@ -7,7 +7,7 @@ namespace {
 using namespace bellfoundry;
 Instrument synth;
 float samples[2 * 128];
-double settings[10];
+double settings[11];
 }
 
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
@@ -27,11 +27,12 @@ EXPORT(preset) const double* preset(unsigned index) {
     settings[7] = s.height;
     settings[8] = s.angle;
     settings[9] = static_cast<int>(p.space);
+    settings[10] = d.modes;
     return settings;
 }
 EXPORT(cast) bool cast(int rate, int profile, int alloy, double pitch, double decay,
-                       double split, unsigned seed, int space) {
-    return synth.cast({Profile(profile), Alloy(alloy), pitch, decay, split, seed}, Space(space), rate);
+                       double split, unsigned seed, unsigned modes, int space) {
+    return synth.cast({Profile(profile), Alloy(alloy), pitch, decay, split, seed, modes}, Space(space), rate);
 }
 EXPORT(strike) bool strike(int mallet, double velocity, double height, double angle) {
     return synth.strike({Mallet(mallet), velocity, height, angle});

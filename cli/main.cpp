@@ -28,6 +28,7 @@ const char usage[] = R"(Bellfoundry · physical bell synthesizer
   --patch FILE.bell                     load a lab recipe; CLI options win
   --pitch HZ          45..1200          --alloy bronze|brass|steel
   --decay FACTOR      0.2..2.5          --split FACTOR     0..4
+  --modes COUNT       even, 2..64       limit resonators, lowest pairs first
   --seed INTEGER      0..4294967295     --space dry|tower|cathedral
   --mallet iron|steel|wood|felt          --velocity M/S     0.1..5
   --height FRACTION   0.2..1            --angle DEGREES    -180..180
@@ -86,7 +87,11 @@ Patch patchFrom(const Options& opts) {
         else if (k == "pitch") d.pitch = number(k, v, 45, 1200);
         else if (k == "decay") d.decay = number(k, v, .2, 2.5);
         else if (k == "split") d.split = number(k, v, 0, 4);
-        else if (k == "seed") {
+        else if (k == "modes") {
+            const double modes = number(k, v, 2, Bell::maxModes);
+            if (std::fmod(modes, 2) != 0) throw Error("Expected an even number of modes");
+            d.modes = static_cast<unsigned>(modes);
+        } else if (k == "seed") {
             const double seed = number(k, v, 0, 4294967295.0);
             if (std::floor(seed) != seed) throw Error("Expected integer seed");
             d.seed = static_cast<std::uint32_t>(seed);

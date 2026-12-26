@@ -24,9 +24,12 @@ runInNewContext(JSON.parse(html.match(/const workletSource = (.+);/)[1]), {
 
 const dir = mkdtempSync(join(tmpdir(), 'bellfoundry-'));
 try {
-  for (const [profile, name] of ['minster', 'carillon', 'temple'].entries()) {
+  const cases = ['minster', 'carillon', 'temple'].flatMap((name,profile) =>
+    [undefined, 2, 10].map(limit => ({profile,name,limit})));
+  for (const {profile,name,limit} of cases) {
     const file = join(dir, name+'.wav');
-    execFileSync(join(build, 'bellfoundry'), ['render', file, '--profile', name, '--seconds', '1']);
+    const options = limit ? ['--modes',String(limit)] : [];
+    execFileSync(join(build, 'bellfoundry'), ['render', file, '--profile', name, '--seconds', '1', ...options]);
     const pcm = readFileSync(file);
     const node = new Processor({processorOptions: {module}});
     const block = () => {
@@ -35,10 +38,10 @@ try {
       return channels;
     };
     assert.ok(block().every(channel => !channel.some(Boolean)));
-    const [alloy,pitch,decay,split,seed,mallet,velocity,height,angle,space] =
-      new Float64Array(api.memory.buffer, api.preset(profile), 10);
+    const [alloy,pitch,decay,split,seed,mallet,velocity,height,angle,space,modes] =
+      new Float64Array(api.memory.buffer, api.preset(profile), 11);
     node.port.onmessage({data: {
-      cast: [profile,alloy,pitch,decay,split,seed,space], strike: [mallet,velocity,height,angle]
+      cast: [profile,alloy,pitch,decay,split,seed,limit ?? modes,space], strike: [mallet,velocity,height,angle]
     }});
     // Ignore the CLI's end fade. Allow one integer step for libm and
     // multiply-add rounding differences between CPUs and WebAssembly.
@@ -52,12 +55,13 @@ try {
         error = Math.max(error, Math.abs(Math.round(sample*32767)-expected));
       }
     }
-    assert.ok(peak > .05 && peak < 1);
+    // The isolated hum is quieter than the complete bell; no auto-gain.
+    assert.ok(peak > (limit === 2 ? .01 : .05) && peak < 1);
     assert.ok(error <= 1, `${name}: ${error} PCM steps of error`);
     node.port.onmessage({data:{stop:true}});
     for (let i=0; i<6; i++) block();
     assert.ok(block().every(channel => !channel.some(Boolean)));
-    console.log(`${name}: native vs worklet, max error ${error} PCM steps`);
+    console.log(`${name} (${limit ?? 'full'}): native vs worklet, max error ${error} PCM steps`);
   }
   assert.deepEqual(messages, []);
 } finally {

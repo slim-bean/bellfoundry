@@ -41,6 +41,7 @@ bool Bell::cast(const Design& d, int rate) noexcept {
     if (d.profile < Profile::Minster || d.profile > Profile::Temple ||
         d.alloy < Alloy::Bronze || d.alloy > Alloy::Steel ||
         !in(d.pitch, 45, 1200) || !in(d.decay, .2, 2.5) || !in(d.split, 0, 4) ||
+        d.modes < 2 || d.modes > maxModes || d.modes % 2 ||
         !in(rate, 32000, 192000)) return false;
 
     const bool temple = d.profile == Profile::Temple;
@@ -63,7 +64,7 @@ bool Bell::cast(const Design& d, int rate) noexcept {
     FoundryNoise random(d.seed);
     rate_ = rate;
     remaining_ = touching_ = lifetime_ = count_ = 0;
-    for (std::size_t i = 0; i < pairs; ++i) {
+    for (std::size_t i = 0; i < pairs && count_ < d.modes; ++i) {
         const auto& p = table[i];
         // Tune the main intervals more closely than the upper partials.
         const double upper = std::max(0.0, std::log(p.ratio * .5));

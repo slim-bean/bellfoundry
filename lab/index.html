@@ -47,6 +47,7 @@
         <div class="tune"><button id="down" aria-label="Down a semitone" title="Down a semitone">−</button><input type="range" id="pitch" min="0" max="1" step="any"><button id="up" aria-label="Up a semitone" title="Up a semitone">+</button></div>
       </div>
       <div class="control"><label for="decay">Decay <output for="decay"></output></label><input type="range" id="decay" min=".2" max="2.5" step=".01"></div>
+      <div class="control"><label for="modes" title="Add resonance pairs from low to high">Resonance modes <output for="modes"></output></label><input type="range" id="modes" min="2" max="64" step="2"></div>
       <div class="control"><label for="split" title="Separation between the two resonances in each mode pair">Mode split <output for="split"></output></label><input type="range" id="split" min="0" max="4" step=".01"></div>
       <div class="control"><label for="seed">Casting seed</label><div class="seed"><span>#</span><input id="seed" type="number" min="0" max="4294967295" step="1"><button class="icon" id="random" aria-label="Random casting seed" title="Try another casting"><svg><use href="#i-dice"/></svg></button></div></div>
     </section>

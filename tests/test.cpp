@@ -52,6 +52,23 @@ void casting() {
         CHECK(b.mode(i).order == b.mode(i+1).order);
     }
     Design d;
+    Bell reduced;
+    for (unsigned n=2; n<=64; n+=2) {
+        d.modes = n;
+        CHECK(reduced.cast(d) && reduced.modeCount() == n);
+        for (unsigned i=0; i<n; ++i) {
+            CHECK(reduced.mode(i).hz == b.mode(i).hz);
+            CHECK(reduced.mode(i).t60 == b.mode(i).t60);
+        }
+    }
+    CHECK(single({}, d) == single({}));
+    d.modes = 2;
+    CHECK(single({}, d) != single({}));
+    for (unsigned n : {0, 1, 3, 66}) {
+        d.modes = n;
+        CHECK(!reduced.cast(d));
+    }
+    d = {};
     d.pitch *= 2;
     d.split = 0;
     CHECK(b.cast(d));

@@ -10,9 +10,9 @@ const words = {
   profile: ['minster','carillon','temple'], alloy: ['bronze','brass','steel'],
   mallet: ['iron','steel','wood','felt'], space: ['dry','tower','cathedral']
 };
-const properties = ['profile','alloy','pitch','decay','split','seed','mallet','velocity','height','angle','space'];
-const casting = ['profile','alloy','pitch','decay','split','seed','space'];
-const ranges = {pitch:[45,1200],decay:[.2,2.5],split:[0,4],seed:[0,4294967295],velocity:[.1,5],height:[.2,1],angle:[-180,180]};
+const properties = ['profile','alloy','pitch','decay','split','seed','mallet','velocity','height','angle','space','modes'];
+const casting = ['profile','alloy','pitch','decay','split','seed','modes','space'];
+const ranges = {modes:[2,64],pitch:[45,1200],decay:[.2,2.5],split:[0,4],seed:[0,4294967295],velocity:[.1,5],height:[.2,1],angle:[-180,180]};
 const noteNames = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 function factory(index) {
   const values = new Float64Array(model.memory.buffer, model.preset(index), properties.length-1);
@@ -60,7 +60,14 @@ function update(changes, recast = true) {
   $('target').classList.toggle('back', Math.abs(p.angle)>90);
   if (recast) {
     stop();
-    if (!model.cast(48000,...design(p))) throw new Error('Invalid casting');
+    // Inspect the full 48 kHz bank to find the usable range, even when the
+    // current recipe caps playback. Don't lose that cap on a pitch change.
+    if (!model.cast(48000,...design({...p,modes:ranges.modes[1]}))) throw new Error('Invalid casting');
+    const count = Math.min(model.count(),p.modes);
+    $('modes').max = model.count();
+    $('modes').value = count;
+    percent($('modes'));
+    document.querySelector('output[for="modes"]').textContent = `${count} / ${model.count()}`;
     $('mass').textContent = model.mass().toLocaleString('en-US',{maximumFractionDigits:model.mass()<10?2:0})+' kg';
     const diameter = $('diameter');
     // For similar shells of one alloy, D × f is constant. Use the engine's
@@ -70,9 +77,9 @@ function update(changes, recast = true) {
     diameter.max = (scale/45).toFixed(3);
     diameter.title = `Mouth diameter in meters (${diameterRange()}). Scale the whole bell.`;
     diameter.value = model.diameter().toFixed(3);
-    $('count').textContent = model.count()+' modes';
+    $('count').textContent = count+' modes';
     doublets = [];
-    for (let i=0; i<model.count(); i+=2) {
+    for (let i=0; i<count; i+=2) {
       const a=model.mode(i,0), b=model.mode(i+1,0);
       doublets.push({hz:(a+b)/2, strength:model.mode(i,2), beat:b-a, t60:model.mode(i,1), order:model.mode(i,3)});
     }
@@ -228,6 +235,7 @@ async function openRecipe(file) {
       const v=words[k]?words[k].indexOf(s):Number(s);
       const [lo,hi]=ranges[k] || [0,words[k].length-1];
       if (!(lo<=v && v<=hi) || (k==='seed' && !Number.isInteger(v))) throw new Error('invalid '+k);
+      if (k==='modes' && v%2!==0) throw new Error('expected an even mode count');
       fields.set(k,v);
     }
     if (!fields.size) throw new Error('empty file');
@@ -274,7 +282,7 @@ for (const key of Object.keys(words)) {
     };
   });
 }
-for (const key of ['pitch','velocity','height','angle','decay','split']) {
+for (const key of ['pitch','velocity','height','angle','decay','split','modes']) {
   $(key).oninput=()=>{
     const n=Number($(key).value);
     update({[key]:key==='pitch'?Math.round(45*Math.pow(1200/45,n)*100)/100:n},casting.includes(key));

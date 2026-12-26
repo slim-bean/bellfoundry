@@ -17,6 +17,7 @@ struct Design {
     double decay = 1.0;       // multiplier on all T60s
     double split = 1.0;       // casting asymmetry; zero = degenerate pairs
     std::uint32_t seed = 1849;
+    unsigned modes = 64;      // upper limit, in complete low-to-high pairs
 };
 
 struct Strike {

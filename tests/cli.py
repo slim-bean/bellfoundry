@@ -32,7 +32,11 @@ with tempfile.TemporaryDirectory() as tmp:
     recipe = examples / 'vesper.bell'
     assert '64 modes' in run(exe, 'inspect')
     assert '48 modes' in run(exe, 'inspect', '--profile', 'temple')
-    for k, v in [('velocity', 'nan'), ('angle', '-181'), ('pitch', '100hz'), ('seed', '4294967296'),
+    limited = root / 'limited.bell'
+    limited.write_text('profile=minster\nmodes=10\n')
+    assert '10 modes' in run(exe, 'inspect', '--patch', limited)
+    assert '2 modes' in run(exe, 'inspect', '--patch', limited, '--modes', '2')
+    for k, v in [('modes', '3'), ('modes', '2.5'), ('modes', '0'), ('modes', '66'), ('velocity', 'nan'), ('angle', '-181'), ('pitch', '100hz'), ('seed', '4294967296'),
                  ('seconds', 'inf'), ('hit', '0:2:'), ('hit', '20'), ('profile', 'bogus'), ('unknown', '1')]:
         run(exe, 'render', out, '--'+k, v, ok=False)
         assert not out.exists()

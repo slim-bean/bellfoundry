@@ -10,6 +10,7 @@ Open **`build/Bellfoundry.html`** in a current desktop browser. The file is self
 - Click the bell itself to change the contact point and strike. Angle 0° faces the listener. The height and angle sliders can reach around to the back.
 - Edit **Ø** under the bell to set the mouth diameter in meters. Press Enter to scale the entire shell. Doubling the diameter lowers the pitch one octave and multiplies the estimated mass by eight. Diameter and pitch are linked, not independent: recipes store the resulting pitch. Changing alloy holds pitch fixed and recalculates size.
 - Try **Minster** dry with iron, then wood, without changing velocity. Compare a zero mode split to a split of 2×. Listen to the slow pulse in the decay of **Temple**.
+- **Resonance modes** sets a cap, adding pairs from low to high without retuning the earlier ones. Try Minster at 2 (hum only), 10 (five principal pairs), then 64. **Mode split** controls beating within each pair, not the count. The readout shows used / available at the 48 kHz export rate. Temple has 48 modes; very high pitches or lower playback sample rates can reduce the available count to avoid aliasing.
 - The stationary chart marks the center and nominal strength of each resonance pair. The moving trace is the actual audio spectrum before the volume control. Hover to inspect beat rate and decay.
 - Selecting a factory bell replaces all settings. Changing the casting or space damps the current sound. Changes to mallet, speed and position apply to the next hit without stopping the tail.
 - Save a `.bell` recipe with the disk icon; reopen it with the folder. **Export WAV** renders one fresh 20-second strike at 48 kHz, independent of listening volume and mute. Use the CLI for longer decays and repeated impacts.
@@ -57,7 +58,7 @@ The Node test checks the audio processor, not browser module loading. For a rele
 | `carillon` | E4 · 329.63 Hz | Steel | Tower | 64 |
 | `temple` | A2 · 110 Hz | Wood | Dry | 48 |
 
-Run `build/bellfoundry --help` for ranges. Recipes are UTF-8 `key=value` lines with optional `#` comment lines. See [vesper.bell](examples/vesper.bell). `profile` selects defaults, then recipe settings apply, then command-line overrides. `pitch` is in Hz, `velocity` in m/s, `height` is a fraction down the shell (0.91 at the sound bow), and `angle` is in degrees. Seed and settings together identify a casting.
+Use `--modes 10` or `modes=10` in a recipe to set the same cap (even numbers from 2 through 64). Omit it for the full bank. Run `build/bellfoundry --help` for ranges. Recipes are UTF-8 `key=value` lines with optional `#` comment lines. See [vesper.bell](examples/vesper.bell). `profile` selects defaults, then recipe settings apply, then command-line overrides. `pitch` is in Hz, `velocity` in m/s, `height` is a fraction down the shell (0.91 at the sound bow), and `angle` is in degrees. Seed and settings together identify a casting.
 
 ```sh
 # Try a different striker without modifying the recipe.
