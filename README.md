@@ -90,3 +90,7 @@ Right: mono fold-down at −12 dB. Left: low-passed fold-down at −36 dB. `--wa
 - [Model notes](docs/model.md) — equations, assumptions and C++ integration
 
 This is a reduced modal model, **not** a finite-element solver. The shell templates are hand-voiced, not predictions of a particular historical bell. The dimensions are estimates. The tree is a consumer, not a runtime dependency.
+
+## License
+
+[MIT](LICENSE) © 2026 Edward Welch.
