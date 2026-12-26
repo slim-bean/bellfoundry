@@ -8,6 +8,7 @@ Open **`build/Bellfoundry.html`** in a current desktop browser. The file is self
 
 - Turn the listening volume down to start. Click **Strike** or press **Space**. Strike again before the tail fades: the first strike is still moving the same metal. **Stop** or **Esc** damps it.
 - Click the bell itself to change the contact point and strike. Angle 0° faces the listener. The height and angle sliders can reach around to the back.
+- Edit **Ø** under the bell to set the mouth diameter in meters. Press Enter to scale the entire shell. Doubling the diameter lowers the pitch one octave and multiplies the estimated mass by eight. Diameter and pitch are linked, not independent: recipes store the resulting pitch. Changing alloy holds pitch fixed and recalculates size.
 - Try **Minster** dry with iron, then wood, without changing velocity. Compare a zero mode split to a split of 2×. Listen to the slow pulse in the decay of **Temple**.
 - The stationary chart marks the center and nominal strength of each resonance pair. The moving trace is the actual audio spectrum before the volume control. Hover to inspect beat rate and decay.
 - Selecting a factory bell replaces all settings. Changing the casting or space damps the current sound. Changes to mallet, speed and position apply to the next hit without stopping the tail.

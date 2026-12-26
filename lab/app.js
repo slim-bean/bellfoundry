@@ -62,7 +62,14 @@ function update(changes, recast = true) {
     stop();
     if (!model.cast(48000,...design(p))) throw new Error('Invalid casting');
     $('mass').textContent = model.mass().toLocaleString('en-US',{maximumFractionDigits:model.mass()<10?2:0})+' kg';
-    $('diameter').textContent = 'Ø '+model.diameter().toFixed(2)+' m';
+    const diameter = $('diameter');
+    // For similar shells of one alloy, D × f is constant. Use the engine's
+    // unrounded value so the browser need not duplicate its material tables.
+    const scale = model.diameter()*p.pitch;
+    diameter.min = (scale/1200).toFixed(3);
+    diameter.max = (scale/45).toFixed(3);
+    diameter.title = `Mouth diameter in meters (${diameterRange()}). Scale the whole bell.`;
+    diameter.value = model.diameter().toFixed(3);
     $('count').textContent = model.count()+' modes';
     doublets = [];
     for (let i=0; i<model.count(); i+=2) {
@@ -273,6 +280,20 @@ for (const key of ['pitch','velocity','height','angle','decay','split']) {
     update({[key]:key==='pitch'?Math.round(45*Math.pow(1200/45,n)*100)/100:n},casting.includes(key));
   };
 }
+function diameterRange() {
+  const d = $('diameter');
+  return `${d.min}–${d.max} m`;
+}
+$('diameter').onchange = ({target}) => {
+  if (!target.validity.valid) {
+    target.value = model.diameter().toFixed(3);
+    notice(`Enter a diameter of ${diameterRange()} for this casting.`);
+    return;
+  }
+  const pitch = patch.pitch * model.diameter() / target.valueAsNumber;
+  update({pitch:Math.max(45,Math.min(1200,pitch))});
+};
+$('diameter').onkeydown = e => { if (e.key==='Enter') e.target.blur(); };
 for (const [id,key] of [['hz','pitch'],['seed','seed']]) {
   const input=$(id);
   input.onchange=()=>{
