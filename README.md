@@ -42,6 +42,12 @@ build/bellfoundry render build/temple.wav --profile temple --seconds 40
 
 Only `play` opens a sound device. `build/bellfoundry play --device null --seconds 1` is a silent ALSA check. For deliberate playback, select your own device or omit `--device` for the default. Set `-DBELLFOUNDRY_ALSA=OFF` to build offline only.
 
+### Gong listening study
+
+`cmake --build build --target gongs` renders three original 18-second desktop stereo strikes to `build/previews/gongs/` and packages `build/GongAudition.html` (Python 3, no network or Zig needed). Open it locally and choose A, B or C; Escape stops playback. These are not split-channel tree mixes.
+
+`examples/gong.cpp` explores a separate plate model using the engine's Cathedral room. Eight split pairs carry the strike. A decaying frequency shift bends the low modes; 360 weak modes swell after impact to suggest the spreading shimmer of a tam-tam. The curves are prescribed, not a simulation of nonlinear energy transfer. This experiment does not change the bell presets or CLI.
+
 ### Build the lab
 
 Python 3 and Zig 0.14.1 are build tools only. Zig supplies a C++ compiler and WASI sysroot; there is no second implementation of the synth. Use `zig` on `PATH`, set `ZIG=/absolute/path/to/zig`, or install a project-local copy:

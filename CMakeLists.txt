@@ -37,6 +37,10 @@ if(BELLFOUNDRY_ALSA)
     endif()
 endif()
 
+add_executable(gong-study EXCLUDE_FROM_ALL examples/gong.cpp cli/output.cpp)
+target_include_directories(gong-study PRIVATE cli)
+target_link_libraries(gong-study PRIVATE foundry)
+
 include(CTest)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(BUILD_TESTING)
@@ -53,6 +57,11 @@ if(BUILD_TESTING)
 endif()
 
 if(Python3_Interpreter_FOUND)
+    add_custom_target(gongs
+        COMMAND gong-study "${CMAKE_CURRENT_BINARY_DIR}/previews/gongs"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/examples/gongs.py" "${CMAKE_CURRENT_BINARY_DIR}"
+        DEPENDS gong-study
+        COMMENT "Rendering offline gong auditions" VERBATIM)
     add_custom_target(lab
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/lab/build.py" "${CMAKE_CURRENT_BINARY_DIR}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
