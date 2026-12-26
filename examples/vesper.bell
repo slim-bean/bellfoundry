@@ -1,0 +1,13 @@
+# Bellfoundry 1
+# A low bell under a vaulted ceiling. Try again with --space dry.
+profile=minster
+alloy=bronze
+pitch=98
+decay=1.18
+split=0.85
+seed=1876
+mallet=iron
+velocity=2.5
+height=0.92
+angle=-9
+space=cathedral

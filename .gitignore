@@ -1,0 +1,6 @@
+/build*/
+/.cache/
+/.zig-cache/
+/.venv/
+*.wav
+__pycache__/

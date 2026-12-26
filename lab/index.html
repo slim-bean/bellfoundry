@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141514">
+<title>Bellfoundry · Instrument lab</title>
+<style>/*style.css*/</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h5l2 3h9q1 0 1 1v2M3 18l2.6-7h16.7L19 20H3Z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3Zm3 0v6h9V3M7 21v-7h10v7"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 1.5 7M4 4v6h6"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><g transform="rotate(-12 12 12)"><rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3.3" d="M8 8h.05M12 12h.05M16 16h.05"/></g></symbol>
+  <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m6 7 6-5 10 10-5 5Z M11 12l-8 8m7-9-8 8 3 3 8-8"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 16c2-2 2.6-4.5 3-8a5 5 0 0 1 10 0c.4 3.5 1 6 3 8l1 2c-6 1-12 1-18 0Z M10 21q2 2 4 0M12 1v2M6 13h12"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect fill="currentColor" x="6" y="6" width="12" height="12" rx="1"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9Zm13-1q4 4 0 8m3-11q6.5 7 0 14"/></symbol>
+  <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9Zm13 0 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-11v6"/></symbol>
+</svg>
+<header><div class="top">
+  <div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><path d="M3 31C15 23 8 8 21 8s6 15 18 23M3 35q18 4 36 0M11 30c6-5 3-17 10-17s4 12 10 17M18 4h6M21 20v10"/></svg>Bellfoundry</div>
+  <div id="profiles" class="profiles" role="group" aria-label="Factory bells">
+    <button data-profile="0"><svg><use href="#i-bell"/></svg>Minster</button>
+    <button data-profile="1"><svg viewBox="0 0 24 24"><path d="M12 2v3M9 5h6l2 7 4 5q-9 2-18 0l4-5Zm-2 8h10m-6 8h2"/></svg>Carillon</button>
+    <button data-profile="2"><svg viewBox="0 0 24 24"><path d="M5 21 6 8q0-5 6-5t6 5l1 13ZM6 8h12M5.5 17h13M9 8v9m6-9v9M12 1v2"/></svg>Temple</button>
+  </div>
+  <div class="files">
+    <input id="file" type="file" accept=".bell,.txt,text/plain" hidden>
+    <button id="open" title="Open a bell recipe" aria-label="Open recipe" class="icon"><svg><use href="#i-folder"/></svg></button>
+    <button id="save" title="Save a bell recipe" aria-label="Save recipe" class="icon"><svg><use href="#i-save"/></svg></button>
+    <button id="export" title="Export a 20-second strike at 48 kHz"><svg><use href="#i-export"/></svg>Export WAV</button>
+  </div>
+</div></header>
+<main>
+  <div class="bench">
+    <section class="casting panel" id="casting">
+      <div class="heading"><h2><svg><use href="#i-stack"/></svg>Casting</h2><button class="icon reset" data-reset="casting" title="Reset casting" aria-label="Reset casting"><svg><use href="#i-reset"/></svg></button></div>
+      <div class="control"><span class="label">Alloy</span>
+        <div class="choices" id="alloy" role="group" aria-label="Alloy"><button>Bronze</button><button>Brass</button><button>Steel</button></div>
+      </div>
+      <div class="control pitch"><label for="pitch">Pitch <span class="readout"><span id="note"></span><input id="hz" type="number" min="45" max="1200" step="any" aria-label="Exact pitch in hertz"> Hz</span></label>
+        <div class="tune"><button id="down" aria-label="Down a semitone" title="Down a semitone">−</button><input type="range" id="pitch" min="0" max="1" step="any"><button id="up" aria-label="Up a semitone" title="Up a semitone">+</button></div>
+      </div>
+      <div class="control"><label for="decay">Decay <output for="decay"></output></label><input type="range" id="decay" min=".2" max="2.5" step=".01"></div>
+      <div class="control"><label for="split" title="Separation between the two resonances in each mode pair">Mode split <output for="split"></output></label><input type="range" id="split" min="0" max="4" step=".01"></div>
+      <div class="control"><label for="seed">Casting seed</label><div class="seed"><span>#</span><input id="seed" type="number" min="0" max="4294967295" step="1"><button class="icon" id="random" aria-label="Random casting seed" title="Try another casting"><svg><use href="#i-dice"/></svg></button></div></div>
+    </section>
+    <section class="center" aria-label="Play the bell">
+      <div id="stage">
+        <svg class="rings" viewBox="0 0 500 430" aria-hidden="true">
+          <circle cx="250" cy="211" r="190"/><circle cx="250" cy="211" r="177"/>
+          <circle cx="250" cy="211" r="184" stroke-dasharray="1 5.02" stroke-width="4"/>
+          <path d="M250 4v27m0 361v26M38 211h28m368 0h28M99 60l12 12m278 278 12 12M99 362l12-12M389 72l12-12"/>
+        </svg>
+        <div id="body"><canvas id="bell" width="880" height="860" title="Tap the bell to strike at a different point" aria-label="Strike point on bell. Adjust height and angle using the sliders."></canvas>
+          <div id="target" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+      <div class="dimensions"><span id="diameter"></span><b>·</b><span id="mass"></span></div>
+    </section>
+    <div class="transport">
+      <button id="strike"><svg><use href="#i-bell"/></svg>Strike<kbd>Space</kbd></button>
+      <button id="stop" title="Damp the bell (Esc)"><svg><use href="#i-stop"/></svg>Stop</button>
+    </div>
+    <section class="striker panel" id="striker">
+      <div class="heading"><h2><svg><use href="#i-hammer"/></svg>Striker</h2><button class="icon reset" data-reset="striker" title="Reset striker" aria-label="Reset striker"><svg><use href="#i-reset"/></svg></button></div>
+      <div class="control"><span class="label">Mallet</span>
+        <div class="choices" id="mallet" role="group" aria-label="Mallet"><button>Iron</button><button>Steel</button><button>Wood</button><button>Felt</button></div>
+      </div>
+      <div class="control"><label for="velocity">Velocity <output for="velocity"></output></label><input type="range" id="velocity" min=".1" max="5" step=".05"></div>
+      <div class="control"><label for="height">Strike height <output for="height"></output></label><input type="range" id="height" min=".2" max="1" step=".01"></div>
+      <div class="control"><label for="angle">Angle <output for="angle"></output></label><input type="range" id="angle" min="-180" max="180" step="1"></div>
+      <div class="control"><span class="label">Space</span>
+        <div class="choices" id="space" role="group" aria-label="Acoustic space"><button>Dry</button><button>Tower</button><button>Cathedral</button></div>
+      </div>
+    </section>
+  </div>
+  <section class="spectrum">
+    <div class="heading">
+      <h2><svg><use href="#i-bars"/></svg>Resonance <span id="count"></span></h2>
+      <div id="info"></div>
+      <div class="volume"><button id="mute" class="icon" aria-label="Mute output" title="Mute output"><svg><use href="#i-volume"/></svg></button><input type="range" id="volume" min="0" max="100" value="55" aria-label="Listening volume"></div>
+    </div>
+    <canvas id="chart" role="img" aria-label="Modal frequencies and live frequency spectrum"></canvas>
+  </section>
+  <div id="notice" role="status"></div>
+</main>
+<script>
+'use strict';
+const wasm = '/*wasm*/';
+const workletSource = /*worklet*/;
+/*bell.js*/
+/*app.js*/
+</script>
+</body></html>
