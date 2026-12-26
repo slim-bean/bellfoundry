@@ -15,7 +15,11 @@ float guard(float x) noexcept {
 } // namespace
 
 bool Instrument::cast(const Design& d, Space space, int rate) noexcept {
-    if (space < Space::Dry || space > Space::Cathedral || !bell_.cast(d, rate)) return false;
+    return space >= Space::Dry && space <= Space::Cathedral && bell_.cast(d, rate) && room_.configure(space, rate);
+}
+
+bool Room::configure(Space space, int rate) noexcept {
+    if (space < Space::Dry || space > Space::Cathedral || rate < 32000 || rate > 192000) return false;
     const bool large = space == Space::Cathedral;
     wet_ = large ? .43f : space == Space::Tower ? .29f : 0.f;
     const double t60 = large ? 6.3 : 2.15;
@@ -27,16 +31,16 @@ bool Instrument::cast(const Design& d, Space space, int rate) noexcept {
         dly.length = static_cast<int>(lengths[i] * (large ? 1 : .58) * rate / 48000) | 1;
         dly.feedback = static_cast<float>(std::pow(.001, dly.length / (rate * t60)));
     }
-    silence();
+    clear();
     return true;
 }
 
 void Instrument::silence() noexcept {
     bell_.silence();
-    clearRoom();
+    room_.clear();
 }
 
-void Instrument::clearRoom() noexcept {
+void Room::clear() noexcept {
     tail_ = 0;
     for (auto& d : delays_) {
         d.head = 0;
@@ -45,7 +49,7 @@ void Instrument::clearRoom() noexcept {
     }
 }
 
-void Instrument::room(float in, float& l, float& r) noexcept {
+void Room::reflect(float in, float& l, float& r) noexcept {
     // Eight unequal paths with a lossless Householder reflection. Each path
     // has its own distance attenuation and a low-pass on successive returns.
     float sum = 0;
@@ -73,20 +77,25 @@ void Instrument::render(float* out, std::size_t frames) noexcept {
     while (frames) {
         const auto n = std::min(frames, block);
         bell_.render(dry, n);
-        for (std::size_t i = 0; i < n; ++i) {
-            float l = dry[i], r = l;
-            if (wet_) {
-                if (dry[i] != 0) tail_ = tailLength_;
-                if (tail_) {
-                    room(dry[i], l, r);
-                    // The room may fall silent while a solo hides the hum.
-                    if (--tail_ == 0) clearRoom();
-                }
-            }
-            *out++ = guard(l);
-            *out++ = guard(r);
-        }
+        room_.process(dry, out, n);
+        out += 2*n;
         frames -= n;
+    }
+}
+
+void Room::process(const float* dry, float* out, std::size_t frames) noexcept {
+    for (std::size_t i = 0; i < frames; ++i) {
+        float l = dry[i], r = l;
+        if (wet_) {
+            if (dry[i] != 0) tail_ = tailLength_;
+            if (tail_) {
+                reflect(dry[i], l, r);
+                // The room may fall silent while a solo hides the hum.
+                if (--tail_ == 0) clear();
+            }
+        }
+        *out++ = guard(l);
+        *out++ = guard(r);
     }
 }
 

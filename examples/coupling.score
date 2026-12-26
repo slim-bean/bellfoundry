@@ -1,0 +1,11 @@
+# Resonance experiment: three shells, one acoustic space.
+# The 220 Hz receiver is never struck. Compare --sympathy 0 and 1.
+# Use --seconds 25 (or longer) to hear the decay.
+bell large 110
+bell receiver 220
+bell small 440
+
+# hit NAME seconds[:speed_m/s[:height[:azimuth_deg]]]
+hit large 0.25:2.1
+hit large 3.00:1.3:0.85:25
+hit small 3.00:1.1

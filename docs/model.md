@@ -57,7 +57,7 @@ Dry sends the same signal to both channels. Tower and Cathedral use eight unequa
 
 ## Embedding
 
-Link the `foundry` CMake target. Configure away from a time-critical callback. The render path does not allocate, lock, open files or use system audio. Give each instance one owning thread and deliver commands to it at frame boundaries. The `Instrument` owns half a MiB of delay memory plus fixed storage for up to 2,048 oscillators and four contacts. Avoid allocating it on a small audio stack.
+Link the `foundry` CMake target. Configure away from a time-critical callback. The single-bell render path does not allocate, lock, open files or use system audio. Give each instance one owning thread and deliver commands to it at frame boundaries. The `Instrument` owns half a MiB of delay memory plus fixed storage for up to 2,048 oscillators and four contacts. Avoid allocating it on a small audio stack.
 
 ```cpp
 #include <bellfoundry/patch.hpp>
@@ -76,6 +76,58 @@ if (synth->cast(patch.design, patch.space, 48000)) {
 }
 ```
 
-`cast` replaces the shell and clears the room on success. `listen(limit, family)` changes the monitored prefix and solo without recasting. The limit is rounded down to a whole pair and cannot exceed `bell().modeCount()`. `bell().activeModes()` counts unmuted resonators not yet retired, rather than estimating perceptual audibility. `strike` returns false for invalid values or a full contact bank. `active` includes the room tail. `silence` is immediate; fade before calling it if a click would matter. Use `Bell` directly for **unguarded mono** and access to individual mode metadata. The native CLI and the browser both use `Instrument`. Lab playback uses the browser's actual sample rate; exports are always at 48 kHz.
+`cast` replaces the shell and clears the room on success. `listen(limit, family)` changes the monitored prefix and solo without recasting. The limit is rounded down to a whole pair and cannot exceed `bell().modeCount()`. `bell().activeModes()` counts unmuted resonators not yet retired, rather than estimating perceptual audibility. `strike` returns false for invalid values or a full contact bank. `active` includes the room tail. `silence` is immediate; fade before calling it if a click would matter. Use `Bell` directly for **unguarded mono** and access to individual mode metadata. The browser uses `Instrument`. Lab playback uses the browser's actual sample rate; exports are always at 48 kHz. The native CLI uses `Carillon` with the same `Bell` and `Room` components.
+
+## Native ensembles
+
+[`Carillon`](../include/bellfoundry/carillon.hpp) is a desktop producer, not an AudioWorklet or hard real-time callback. A single owner schedules impacts between render calls. Patches are copied into independent shells at construction. The constructor validates options, allocates voices and starts a fixed team. There are no per-hit voice allocations or voice stealing. `silence()` clears contacts, oscillators, sympathetic responses and the shared room.
+
+```cpp
+#include <bellfoundry/carillon.hpp>
+using namespace bellfoundry;
+Patch low = presets[0], high = presets[1];
+low.design.modes = high.design.modes = Bell::maxModes;
+Ensemble setup;
+setup.threads = 2;
+setup.sympathy = .5;
+setup.space = Space::Tower;
+setup.gain = .5;  // linear amplitude, unlike the CLI's dB value
+Carillon rack({low, high}, setup);
+float stereo[2 * Carillon::block];
+rack.strike(0, low.strike);
+rack.render(stereo, Carillon::block);
+// Consume stereo, then continue. No implicit time passes between calls.
+rack.strike(1, high.strike);
+rack.render(stereo, Carillon::block);
+```
+
+An unmuted mode's remaining lifetime is known at the start of each block. On x86 with runtime AVX2 support the optional vector path batches 16 simultaneously ringing modes into four independent vectors of doubles. Changing gain, partial-block retirements and contacts retain scalar processing. State stays double precision. Grouping additions changes the last bits of the mix; the reference scalar path is available for comparisons.
+
+Each block (up to 512 frames) distributes active bells approximately largest first. Workers also calculate the per-mode contact projections on the first render after a hit. They never write another bell's buffers. The owner participates and waits on a barrier before summing the independent buffers in **declaration order**. Changing worker count cannot reorder the mix. Use a render-ahead queue for playback: the producer may block on scheduling and synchronization. A single worker runs directly on the caller.
+
+### Sympathetic response
+
+The pressure incident on shell `i` is the sum of all the other direct signals, computed as `bus - direct[i]`. It drives up to five of that receiver's principal doublets using the same modeled frequencies and damping, but separate state. For each pole, with `r` and `θ` as above, the driving term added to the recurrence is
+
+```
+0.5 × radiation × (1 − r²) × sin(θ) × incident
+```
+
+The factor approximately normalizes the peak near resonance. Returns are summed with a gain of `sympathy / sqrt(bells − 1)` and decay even when the source goes quiet. A lone shell has no return. With zero sympathy the path is skipped. These receivers are not extra clapper strikes and don't count toward `activeModes()`. `active()` includes the returns and the shared room. Family monitoring filters the direct sound; the receiver still uses its principal modes. There is no recursive re-scattering, propagation delay or mounting model. This keeps the approximation stable and linear in the number of bells. The entire mix is trimmed before applying the single room and guard.
+
+### Timing
+
+`bench` runs the same frame scheduler as playback without an output device. It measures wall time for event dispatch, peak-count instrumentation, synthesis, worker synchronization, sympathetic response and room. It excludes setup, the RMS check, PCM conversion and I/O. The ratio uses total audio duration divided by elapsed DSP time. Only complete 512-frame blocks enter the percentile and budget counts (10.667 ms at 48 kHz). It is not an underrun counter. Stress hits exercise many contacts at once and are not a typical concert or an audio-quality comparison.
+
+For scale, a Release build on a Ryzen 9 5950X under WSL2 ran this synthetic 30-second test at 48 kHz with the Cathedral room, sympathy 0.5 and 2,048 modes per low bell. These are individual runs, not guaranteed deadlines:
+
+| Bells | Threads | Peak direct modes | DSP time | p99 block | Slowest block |
+|---:|---:|---:|---:|---:|---:|
+| 22 | 8 | 45,056 | 1.778 s | 1.250 ms | 1.739 ms |
+| 128 | 16 | 262,144 | 9.009 s | 6.568 ms | 8.150 ms |
+
+Reproduce with `bellfoundry bench --modes 2048 --space cathedral --sympathy 0.5 --seconds 30` and either `--bells 22 --threads 8 --gain -24` or `--bells 128 --threads 16 --gain -42`. Higher pitches can have fewer modes, and individual modes still retire between hits.
+
+## Geometry outlook
 
 The next step toward geometry-driven design is to replace the hand-voiced frequencies and approximate strike shapes with a solved or measured modal basis. This can be done offline without putting a mesh solver in the render loop.

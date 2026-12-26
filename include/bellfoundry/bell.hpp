@@ -57,6 +57,8 @@ public:
     // rejoin in phase. The next strike excites up to limit modes; changing
     // the limit doesn't require recasting or cutting off the low end.
     void listen(std::size_t limit, Family family) noexcept;
+    // Opt-in desktop fast path. Returns whether a vector kernel is in use.
+    bool enableSIMD(bool enable = true) noexcept;
     bool active() const noexcept { return live_ != 0; }
     std::size_t activeModes() const noexcept;
     Geometry geometry() const noexcept { return geometry_; }
@@ -80,9 +82,13 @@ private:
     struct Contact {
         std::array<double, maxModes> weights;
         Collision bulk, face;
-        double coupling;
+        double coupling, height, angle;
+        std::size_t pending;
     };
+    void project(Contact& contact) const noexcept;
     void excite(float* out, std::size_t frames) noexcept;
+    void advanceAVX2(const std::uint16_t* indices, std::size_t count, float* out, std::size_t frames) noexcept;
+    bool vectorized_ = false;
     std::array<Resonator, maxModes> modes_{};
     std::array<Contact, maxContacts> contacts_{};
     std::array<std::uint16_t, maxModes> liveIndices_{};

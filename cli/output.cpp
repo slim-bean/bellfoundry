@@ -1,6 +1,11 @@
 #include "output.hpp"
 
+#include <iostream>
 #include <stdexcept>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #ifdef HAVE_ALSA
 #include <alsa/asoundlib.h>
 #endif
@@ -12,28 +17,37 @@ void little(std::ostream& stream, std::uint32_t value, unsigned bytes) {
 }
 } // namespace
 
-Wave::Wave(const std::string& path, std::size_t frames) : file_(path, std::ios::binary) {
-    if (!file_) throw std::runtime_error("Cannot open output: " + path);
-    file_.exceptions(std::ios::badbit | std::ios::failbit);
+Wave::Wave(const std::string& path, std::size_t frames) : stream_(path == "-" ? std::cout : file_) {
+    if (path != "-") {
+        file_.open(path, std::ios::binary);
+        if (!file_) throw std::runtime_error("Cannot open output: " + path);
+    }
+#ifdef _WIN32
+    else if (_setmode(_fileno(stdout), _O_BINARY) == -1) throw std::runtime_error("Cannot set binary stdout");
+#endif
+    stream_.exceptions(std::ios::badbit | std::ios::failbit);
     const auto bytes = static_cast<std::uint32_t>(frames * 4);
-    file_ << "RIFF";
-    little(file_, 36 + bytes, 4);
-    file_ << "WAVEfmt ";
-    little(file_, 16, 4);
-    little(file_, 1, 2);
-    little(file_, 2, 2);
-    little(file_, rate, 4);
-    little(file_, rate * 4, 4);
-    little(file_, 4, 2);
-    little(file_, 16, 2);
-    file_ << "data";
-    little(file_, bytes, 4);
+    stream_ << "RIFF";
+    little(stream_, 36 + bytes, 4);
+    stream_ << "WAVEfmt ";
+    little(stream_, 16, 4);
+    little(stream_, 1, 2);
+    little(stream_, 2, 2);
+    little(stream_, rate, 4);
+    little(stream_, rate * 4, 4);
+    little(stream_, 4, 2);
+    little(stream_, 16, 2);
+    stream_ << "data";
+    little(stream_, bytes, 4);
 }
 
 void Wave::write(const std::int16_t* stereo, std::size_t frames) {
-    for (std::size_t i = 0; i < 2 * frames; ++i) little(file_, static_cast<std::uint16_t>(stereo[i]), 2);
+    for (std::size_t i = 0; i < 2 * frames; ++i) little(stream_, static_cast<std::uint16_t>(stereo[i]), 2);
 }
-void Wave::finish() { file_.close(); }
+void Wave::finish() {
+    if (file_.is_open()) file_.close();
+    else stream_.flush();
+}
 
 #ifdef HAVE_ALSA
 struct Playback::Handle {

@@ -27,7 +27,7 @@ Open [great-bell.bell](examples/great-bell.bell) with the folder button. This is
 
 ## Build the native engine
 
-CMake 3.13+ and a C++17 compiler are sufficient. ALSA development headers (`libasound2-dev` on Debian) are optional and auto-detected. Python 3 enables the CLI/adapter tests. No build step plays sound.
+CMake 3.13+ and a C++17 compiler with threads and filesystem support are sufficient. ALSA development headers (`libasound2-dev` on Debian) are optional and auto-detected. Python 3.8+ enables the CLI/adapter tests. No build step plays sound.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -86,6 +86,38 @@ build/bellfoundry render build/restrike.wav --hit 0:1.2 --hit 1.85:2.6:0.92:18
 
 The CLI streams 48 kHz, stereo, signed 16-bit PCM. `--seconds` includes any initial silence. The last 50 ms fade out; set a longer duration to capture a very deep bell. `render` overwrites its destination. `inspect` lists the estimated size, frequencies, doublet beat rates and T60s. The engine is deterministic; the last bits can differ between compilers.
 
+## Desktop carillon
+
+The native engine can ring **up to 128 independently cast bells**, each with its own 2–2,048 modes and up to four concurrent mechanical contacts. All share one acoustic space. The offline browser lab remains a single-bell editor: the desktop engine can play the recipes you make there.
+
+```sh
+# No sound device. Compare with --sympathy 0 to remove the unstruck receiver.
+build/bellfoundry render build/coupled.wav --score examples/coupling.score \
+  --modes 2048 --space cathedral --sympathy 0.8 --gain -6 --seconds 25
+
+# Silent full-bank stress test; then measure a specific performance.
+build/bellfoundry bench --bells 22 --modes 2048 --threads 8 --seconds 30 \
+  --space cathedral --sympathy 0.5 --gain -24
+build/bellfoundry bench --score examples/coupling.score --modes 2048 --seconds 25
+```
+
+A [score](examples/coupling.score) is plain text. Declare each shell before its first hit; an unstruck shell can still respond to its neighbors.
+
+```text
+# bell NAME PITCH_HZ [PATH_TO_RECIPE]
+bell bass 110
+bell neighbor 220 "vesper.bell"
+# hit NAME SECONDS[:VELOCITY[:HEIGHT[:ANGLE]]]
+hit bass 0.25:1.8
+hit bass 2.75:1.2:0.88:20
+```
+
+- Names, not pitches, identify physical bells. Repeat a name to re-excite the same shell. Equal timestamps give simultaneous impacts. Timestamps are rounded to the nearest frame; set `--seconds` long enough for every hit plus the tail. `--score` replaces `--hit` and `--pitch`.
+- Recipe paths are relative to the score. A local recipe replaces the global `--patch` for that bell. Explicit CLI voicing options override either. The declared pitch always wins. Without an explicit seed, declaration order gives different castings. `--space` (or the global patch/profile) sets the **one** room, never a per-bell room.
+- `--sympathy 0..1` adds the response of neighboring shells; default 0. This is a first-order approximation, not an acoustic feedback loop. `--gain -60..0` dB trims the sum before the room and peak guard. Allow headroom for dense chords. Neither option changes stored recipes.
+- `--threads` includes the caller; default up to eight, limited by the number of bells. `--engine auto` uses AVX2 on supported x86 GCC/Clang builds. Other targets fall back to scalar. `--engine scalar --threads 1` is the reference. Single-bell renders without a score still default to scalar for compatibility.
+- With no score, `bench` strikes every bell in unison four times per second (default 22 low Minsters at 2,048 modes). It measures synthesis, not WAV conversion, playback, or network throughput. Look at the slowest blocks as well as the average. A block over budget indicates a possible need for buffering, **not** an observed dropout. See [model notes](docs/model.md#native-ensembles) for architecture and embedding.
+
 ## First customer: Evergreen
 
 `examples/tree_export.py` adapts an ordinary Bellfoundry WAV to the RGBLED tree's unusual DAC routing **offline**. It only creates a new file; it doesn't contact the Pi or change the working show.
@@ -100,7 +132,7 @@ Right: mono fold-down at −12 dB. Left: low-passed fold-down at −36 dB. `--wa
 
 - [`include/bellfoundry/`](include/bellfoundry/) — public C++ types and factory presets
 - [`src/`](src/) — collision, modal bank and stereo room
-- [`cli/`](cli/) — event timing, WAV writer and optional ALSA output
+- [`cli/`](cli/) — scores, event timing, benchmark, WAV writer and optional ALSA output
 - [`lab/`](lab/) — browser instrument, artwork and WASM bridge
 - [Model notes](docs/model.md) — equations, assumptions and C++ integration
 

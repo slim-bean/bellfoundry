@@ -1,28 +1,39 @@
-#include "bellfoundry/patch.hpp"
-#include "output.hpp"
+#include "performance.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
 using namespace bellfoundry;
+using performance::Event;
+using performance::Score;
 using Options = std::map<std::string, std::string>;
 using Error = std::runtime_error;
 
 const char usage[] = R"(Bellfoundry · physical bell synthesizer
-  bellfoundry render FILE.wav [options]     48 kHz, signed 16-bit stereo
+  bellfoundry render FILE.wav [options]     48 kHz stereo WAV (- for stdout)
   bellfoundry play [--device ALSA] [options]
   bellfoundry inspect [options]             geometry and modal doublets
+  bellfoundry bench [options]               silent DSP stress test or score
+
+  --score FILE                          named bells and timed hits instead of --hit
+  --threads N         1..64             including the calling thread (up to 8 by default)
+  --engine auto|scalar                  runtime AVX2 dispatch or scalar reference
+  --sympathy AMOUNT   0..1              sympathetic resonance (default 0)
+  --gain DB           -60..0            pre-room mix trim (default 0)
+  --bells N           1..128            synthetic bench only (default 22 × 2048 modes)
 
   --profile minster|carillon|temple     start with a factory casting
   --patch FILE.bell                     load a lab recipe; CLI options win
@@ -34,7 +45,7 @@ const char usage[] = R"(Bellfoundry · physical bell synthesizer
   --seed INTEGER      0..4294967295     --space dry|tower|cathedral
   --mallet iron|steel|wood|felt          --velocity M/S     0.1..5
   --height FRACTION   0.2..1            --angle DEGREES    -180..180
-  --seconds LENGTH    0.1..600 (default 20)
+  --seconds LENGTH    0.1..600 (default 20, synthetic bench 3)
   --hit SEC[:M/S[:HEIGHT[:ANGLE]]]     repeatable; replaces initial strike at 0
 )";
 
@@ -116,7 +127,11 @@ Patch patchFrom(const Options& opts) {
     return p;
 }
 
-struct Event { std::size_t frame; Strike strike; };
+unsigned count(const std::string& key, const std::string& value, unsigned max) {
+    const double x = number(key, value, 1, max);
+    if (x != std::floor(x)) throw Error("Expected integer " + key);
+    return static_cast<unsigned>(x);
+}
 
 Event eventFrom(const std::string& hit, Strike strike, std::size_t frames) {
     std::size_t start = 0, frame = 0;
@@ -153,28 +168,59 @@ void inspect(const Bell& bell, Family family, std::size_t selected) {
     }
 }
 
-template<class Output>
-void perform(Instrument& synth, const std::vector<Event>& events, std::size_t frames, Output& out) {
-    std::array<float, 1024> samples;
-    std::array<std::int16_t, 1024> pcm;
-    auto hit = events.begin();
-    for (std::size_t i = 0; i < frames;) {
-        while (hit != events.end() && hit->frame == i) {
-            if (!synth.strike(hit->strike)) throw Error("Too many simultaneous contacts");
-            ++hit;
+void readScore(Score& score, const std::string& path, const Options& defaults, const Options& overrides) {
+    std::ifstream input(path);
+    if (!input) throw Error("Cannot read score: " + path);
+    std::map<std::string, std::size_t> ids;
+    std::string line;
+    unsigned pos = 0;
+    while (std::getline(input, line)) {
+        ++pos;
+        std::istringstream row(trim(line));
+        std::string op, name, value, extra;
+        if (!(row >> op) || op[0] == '#') continue;
+        try {
+            if (!(row >> name >> value)) throw Error("Expected bell NAME HZ [RECIPE] or hit NAME TIME[:VELOCITY[:HEIGHT[:ANGLE]]]");
+            if (op == "bell") {
+                const auto id = score.bells.size();
+                if (id == Carillon::maxBells) throw Error("Too many bells");
+                if (!ids.emplace(name, id).second) throw Error("Duplicate bell: " + name);
+                Options opts = overrides;
+                row >> std::ws;
+                if (!row.eof()) {
+                    std::string recipe;
+                    if (!(row >> std::quoted(recipe))) throw Error("Invalid recipe path");
+                    const auto local = readPatch((std::filesystem::path(path).parent_path() / recipe).string());
+                    opts.insert(local.begin(), local.end());
+                } else opts.insert(defaults.begin(), defaults.end());
+                opts["pitch"] = value;
+                auto p = patchFrom(opts);
+                if (!opts.count("seed")) p.design.seed += 104729u * static_cast<unsigned>(id);
+                score.bells.push_back(p);
+            } else if (op == "hit") {
+                const auto it = ids.find(name);
+                if (it == ids.end()) throw Error("Undeclared bell: " + name);
+                auto hit = eventFrom(value, score.bells[it->second].strike, score.frames);
+                hit.bell = it->second;
+                score.events.push_back(hit);
+            } else throw Error("Unknown score directive: " + op);
+            if (row >> extra) throw Error("Unexpected field: " + extra);
+        } catch (const Error& e) {
+            throw Error(path + ":" + std::to_string(pos) + ": " + e.what());
         }
-        const auto end = hit == events.end() ? frames : hit->frame;
-        const auto n = std::min(samples.size() / 2, end - i);
-        synth.render(samples.data(), n);
-        for (std::size_t j = 0; j < n; ++j) {
-            const double fade = std::min(1., (frames - 1 - i - j) / (.05 * output::rate));
-            for (auto k : {j * 2, j * 2 + 1})
-                pcm[k] = static_cast<std::int16_t>(std::lround(32767 * fade * samples[k]));
-        }
-        out.write(pcm.data(), n);
-        i += n;
     }
-    out.finish();
+    if (input.bad() || score.events.empty()) throw Error("Expected a readable score with hits: " + path);
+}
+
+void stress(Score& score, Patch patch, unsigned bells) {
+    // A worst-case unison impact, not a melody. Re-excite the entire bank
+    // every quarter second to keep the short-lived treble modes busy.
+    for (unsigned i = 0; i < bells; ++i) {
+        score.bells.push_back(patch);
+        patch.design.seed += 104729u;
+        for (std::size_t at = 0; at < score.frames; at += output::rate/4)
+            score.events.push_back({at, patch.strike, i});
+    }
 }
 
 int run(int argc, char** argv) {
@@ -183,44 +229,69 @@ int run(int argc, char** argv) {
         return 0;
     }
     const std::string command = argv[1];
-    if (command != "render" && command != "play" && command != "inspect") throw Error("Unknown command: " + command);
+    const bool bench = command == "bench";
+    if (command != "render" && command != "play" && command != "inspect" && !bench) throw Error("Unknown command: " + command);
     if (command == "render" && (argc < 3 || std::string(argv[2]).find("--") == 0)) throw Error("Expected output filename");
     Options defaults, overrides;
-    std::string device = "default";
+    std::string device = "default", path, engine;
     std::vector<std::string> hits;
-    double seconds = 20;
+    double seconds = 0;
+    unsigned bells = 0;
+    Ensemble setup;
+    setup.threads = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
     for (int i = command == "render" ? 3 : 2; i < argc; i += 2) {
         const std::string arg = argv[i];
         if (arg.find("--") != 0 || i + 1 == argc) throw Error("Expected --option value, got " + arg);
         const std::string value = argv[i + 1];
         if (arg == "--patch") defaults = readPatch(value);
         else if (arg == "--device" && command == "play") device = value;
+        else if (arg == "--bells" && bench) bells = count("bells", value, Carillon::maxBells);
         else if (arg == "--seconds" && command != "inspect") seconds = number("seconds", value, .1, 600);
-        else if (arg == "--hit" && command != "inspect") hits.push_back(value);
+        else if (arg == "--hit" && command != "inspect" && !bench) hits.push_back(value);
+        else if (arg == "--score" && command != "inspect" && !value.empty()) path = value;
+        else if (arg == "--threads" && command != "inspect") setup.threads = count("threads", value, Carillon::maxThreads);
+        else if (arg == "--sympathy" && command != "inspect") setup.sympathy = number("sympathy", value, 0, 1);
+        else if (arg == "--gain" && command != "inspect") setup.gain = std::pow(10., number("gain", value, -60, 0)/20);
+        else if (arg == "--engine" && command != "inspect" && (value == "auto" || value == "scalar")) engine = value;
         else overrides[arg.substr(2)] = value;
     }
-    overrides.insert(defaults.begin(), defaults.end());
-    const auto p = patchFrom(overrides);
-    auto synth = std::make_unique<Instrument>();
-    if (!synth->cast(p.design, p.space, output::rate)) throw Error("Invalid casting");
-    const auto& bell = synth->bell();
-    std::size_t selected = 0;
-    for (std::size_t i = 0; i < bell.modeCount(); ++i)
-        if (p.family == Family::All || p.family == bell.mode(i).family) ++selected;
-    if (!selected) throw Error("No modes in this family at the selected pitch and cap");
-    if (command == "inspect") { inspect(bell, p.family, selected); return 0; }
-    synth->listen(p.design.modes, p.family);
-    const auto frames = static_cast<std::size_t>(std::round(seconds * output::rate));
-    std::vector<Event> events;
-    if (hits.empty()) hits.push_back("0");
-    for (const auto& h : hits) events.push_back(eventFrom(h, p.strike, frames));
-    std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b){ return a.frame < b.frame; });
-    if (command == "render") {
-        output::Wave wav(argv[2], frames);
-        perform(*synth, events, frames, wav);
+    if (!path.empty() && (!hits.empty() || bells || overrides.count("pitch")))
+        throw Error("--score supplies its own bells, pitches and hits");
+    Options base = overrides;
+    base.insert(defaults.begin(), defaults.end());
+    const bool synthetic = bench && path.empty();
+    if (synthetic) base.emplace("modes", std::to_string(Bell::maxModes));
+    const auto p = patchFrom(base);
+    if (command == "inspect") {
+        auto bell = std::make_unique<Bell>();
+        if (!bell->cast(p.design, output::rate)) throw Error("Invalid casting");
+        std::size_t selected = 0;
+        for (std::size_t i = 0; i < bell->modeCount(); ++i)
+            if (p.family == Family::All || p.family == bell->mode(i).family) ++selected;
+        if (!selected) throw Error("No modes in this family at the selected pitch and cap");
+        inspect(*bell, p.family, selected);
+        return 0;
+    }
+    setup.space = p.space;
+    setup.simd = engine.empty() ? bench || !path.empty() : engine == "auto";
+    if (!seconds) seconds = synthetic ? 3 : 20;
+    Score score{{}, {}, static_cast<std::size_t>(std::round(seconds * output::rate))};
+    if (!path.empty()) readScore(score, path, defaults, overrides);
+    else if (synthetic) stress(score, p, bells ? bells : 22);
+    else {
+        score.bells.push_back(p);
+        if (hits.empty()) hits.push_back("0");
+        for (const auto& h : hits) score.events.push_back(eventFrom(h, p.strike, score.frames));
+    }
+    std::stable_sort(score.events.begin(), score.events.end(), [](const Event& a, const Event& b){ return a.frame < b.frame; });
+    Carillon synth(score.bells, setup);
+    if (bench) performance::benchmark(synth, score);
+    else if (command == "render") {
+        output::Wave wav(argv[2], score.frames);
+        performance::perform(synth, score, wav);
     } else {
         output::Playback pcm(device);
-        perform(*synth, events, frames, pcm);
+        performance::perform(synth, score, pcm);
     }
     return 0;
 }

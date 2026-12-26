@@ -64,6 +64,41 @@ with tempfile.TemporaryDirectory() as tmp:
     assert wet[:5000*4] == audio[:5000*4]
     assert any(a != b for a, b in struct.iter_unpack('<hh', wet))
 
+    score = root / 'test.score'
+    score.write_text('bell a 124\nbell b 124\nhit b .2:1.3\nhit a .1:1\nhit a .2:1.3\n')
+    cmd = [exe, 'render', root / 'pair.wav', '--score', score, '--seconds', '.3', '--modes', '512']
+    run(*cmd, '--threads', '1')
+    pair = read(root / 'pair.wav', 14400)
+    assert not any(pair[:4800*4]) and any(pair[4800*4:4900*4])
+    run(*cmd, '--threads', '4')
+    assert pair == read(root / 'pair.wav', 14400)
+    run(*cmd, '--threads', '2', '--engine', 'scalar')
+    reference = read(root / 'pair.wav', 14400)
+    assert max(abs(a-b) for (a,), (b,) in zip(struct.iter_unpack('<h', pair), struct.iter_unpack('<h', reference))) <= 1
+    run(*cmd, '--gain', '-12')
+    assert read(root / 'pair.wav', 14400) != pair
+    for key, value in [('threads', '0'), ('threads', '1.5'), ('threads', '65'), ('engine', 'bad'),
+                       ('sympathy', 'nan'), ('sympathy', '1.01'), ('gain', '3'), ('gain', '-61'),
+                       ('pitch', '130'), ('hit', '.1'), ('bells', '2')]:
+        run(*cmd, '--' + key, value, ok=False)
+    report = run(exe, 'bench', '--score', score, '--seconds', '.3', '--threads', '1', '--modes', '64')
+    assert '2 bells, 3 strikes, 128 peak active modes' in report and 'over budget' in report
+    report = run(exe, 'bench', '--seconds', '.1', '--bells', '3', '--engine', 'scalar', '--modes', '128')
+    assert '3 bells, 3 strikes, 384 peak active modes' in report and 'scalar' in report
+    run(exe, 'bench', '--bells', '129', ok=False)
+    run(exe, 'bench', '--score', score, '--bells', '3', ok=False)
+    for bad in ['# no bells', 'hit unknown 0', 'bell a 20', 'bell a 120\nbell a 440',
+                'bell a 220\nhit a 1.5', 'bell a 220\nhit a .1 foo', 'bell b 220 missing.bell',
+                'bell b 440\nhit b .1:2:1.2', 'unknown b 440', 'bell a 220 "bad.bell']:
+        score.write_text(bad)
+        run(*cmd, ok=False)
+    (root / 'custom recipe.bell').write_text('profile=temple\nseed=129\nmallet=felt\nmodes=48\n')
+    score.write_text('bell tower 211 "custom recipe.bell"\nhit tower .1\n')
+    run(*cmd, '--engine', 'scalar')
+    run(exe, 'render', root / 'single.wav', '--patch', root / 'custom recipe.bell', '--modes', '512',
+        '--pitch', '211', '--hit', '.1', '--space', 'dry', '--seconds', '.3')
+    assert read(root / 'single.wav', 14400) == read(root / 'pair.wav', 14400)
+
     adapter = (sys.executable, examples / 'tree_export.py', out, tree)
     run(*adapter, '--wake')
     preview = read(tree, 72000)

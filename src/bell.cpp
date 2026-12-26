@@ -5,6 +5,11 @@
 #include <cmath>
 #include <iterator>
 
+// Keep the generic binary (including the WASM lab) independent of AVX2.
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+#define FOUNDRY_AVX2 1
+#endif
+
 namespace bellfoundry {
 namespace {
 constexpr double pi = 3.14159265358979323846;
@@ -160,8 +165,14 @@ bool Bell::strike(const Strike& s) noexcept {
     c.bulk = {s.velocity, 0, stiffness, hammer.loss / s.velocity};
     c.face = c.bulk;
     c.coupling = modes_[limit_-1].info.family == Family::Original ? 0 : hammer.faceCoupling;
-    // Existing contacts were projected onto the previous bank. A new mode
-    // must not inherit stale state or weights from a much earlier blow.
+    // Project on the first render, not on the scheduling thread: otherwise
+    // simultaneous strikes serialize every bell's trigonometry on one core.
+    c.height = s.height;
+    c.angle = s.angle;
+    c.pending = limit_;
+    for (std::size_t j = 0; j + 1 < touching_; ++j)
+        contacts_[j].pending = std::min(contacts_[j].pending, limit_);
+    // A new mode must not inherit stale state or an older contact.
     for (std::size_t i = struck_; i < limit_; ++i) {
         modes_[i].y1 = modes_[i].y2 = 0;
         modes_[i].skipped = 0;
@@ -171,17 +182,24 @@ bool Bell::strike(const Strike& s) noexcept {
         auto& r = modes_[i];
         if (r.skipped) r.catchUp();
         liveIndices_[i] = static_cast<std::uint16_t>(i);
-        const double azimuth = r.info.order * s.angle * (pi / 180);
-        double shape = std::cos(r.vertical * pi * (.91 - s.height));
-        if (r.width) {
-            const double distance = (s.height - r.zone) / r.width;
-            shape = std::exp(-.5 * distance * distance);
-        }
-        c.weights[i] = .037 * r.pickup * std::cos(azimuth - r.axis) * shape * (.45 + .60 * s.height);
     }
     live_ = struck_ = limit_;
     elapsed_ = 0;
     return true;
+}
+
+void Bell::project(Contact& c) const noexcept {
+    for (std::size_t i = 0; i < c.pending; ++i) {
+        const auto& r = modes_[i];
+        const double azimuth = r.info.order * c.angle * (pi / 180);
+        double shape = std::cos(r.vertical * pi * (.91 - c.height));
+        if (r.width) {
+            const double distance = (c.height - r.zone) / r.width;
+            shape = std::exp(-.5 * distance * distance);
+        }
+        c.weights[i] = .037 * r.pickup * std::cos(azimuth - r.axis) * shape * (.45 + .60 * c.height);
+    }
+    c.pending = 0;
 }
 
 // Hunt-Crossley damped Hertz contact against a heavy target. Integrate at
@@ -210,6 +228,7 @@ void Bell::excite(float* out, std::size_t frames) noexcept {
         std::size_t n = 0;
         for (std::size_t j = 0; j < touching_; ++j) {
             auto& c = contacts_[j];
+            if (c.pending) project(c);
             std::size_t k = 0;
             do {
                 const double bulk = c.bulk.step(dt);
@@ -255,16 +274,37 @@ void Bell::excite(float* out, std::size_t frames) noexcept {
     if (frames) render(out, frames);
 }
 
+bool Bell::enableSIMD(bool enable) noexcept {
+#ifdef FOUNDRY_AVX2
+    vectorized_ = enable && __builtin_cpu_supports("avx2");
+#else
+    (void)enable;
+#endif
+    return vectorized_;
+}
+
 void Bell::render(float* out, std::size_t frames) noexcept {
     if (touching_) return excite(out, frames);
     std::fill_n(out, frames, 0.f);
     if (!live_) return;
     std::size_t stillLive = 0;
+#ifdef FOUNDRY_AVX2
+    std::uint16_t fast[maxModes];
+    std::size_t packed = 0;
+#endif
     const double ramp = 1. / (.005 * rate_);
     for (std::size_t i = 0; i < live_; ++i) {
         const auto index = liveIndices_[i];
         auto& r = modes_[index];
         const auto n = std::min(frames, r.life - elapsed_);
+#ifdef FOUNDRY_AVX2
+        // Only batch modes that run at unity gain for this entire block.
+        if (vectorized_ && frames >= 16 && n == frames && r.mix == 1 && r.target == 1 && !r.skipped) {
+            fast[packed++] = index;
+            if (elapsed_ + n < r.life) liveIndices_[stillLive++] = index;
+            continue;
+        }
+#endif
         if (r.skipped && r.target) r.catchUp();
         double y = r.y1, z = r.y2;
         std::size_t j = 0;
@@ -296,6 +336,9 @@ void Bell::render(float* out, std::size_t frames) noexcept {
             r.mix = r.target;
         }
     }
+#ifdef FOUNDRY_AVX2
+    if (packed) advanceAVX2(fast, packed, out, frames);
+#endif
     live_ = stillLive;
     elapsed_ += frames;
 }

@@ -11,6 +11,7 @@ constexpr int rate = 48000;
 
 class Wave {
     std::ofstream file_;
+    std::ostream& stream_;
 public:
     Wave(const std::string& path, std::size_t frames);
     void write(const std::int16_t* stereo, std::size_t frames);
