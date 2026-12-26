@@ -92,8 +92,10 @@ async function start() {
   if (!window.AudioContext || !window.AudioWorkletNode) throw new Error('Use a current browser over HTTPS, localhost or a local file.');
   audio = new AudioContext({latencyHint:'interactive'});
   if (!audio.audioWorklet) throw new Error('AudioWorklet unavailable. Use a secure browser context.');
-  const url = URL.createObjectURL(new Blob([workletSource],{type:'text/javascript'}));
-  try { await audio.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  // A file:// document can have an opaque origin. Chromium rejects its
+  // blob:null worklet URLs, but accepts a self-contained data module.
+  const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(workletSource);
+  await audio.audioWorklet.addModule(url);
   player = new AudioWorkletNode(audio, 'bellfoundry', {numberOfInputs:0, numberOfOutputs:1,
     outputChannelCount:[2], processorOptions:{module:engineModule}});
   player.port.onmessage = e => {

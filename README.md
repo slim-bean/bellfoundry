@@ -46,6 +46,8 @@ node tests/lab.mjs build
 
 `python3 lab/build.py build` also works without CMake. Edit files in `lab/`, not the generated HTML. The WASM module has no host imports. All graphics, including the cast-metal relief, are drawn locally.
 
+The Node test checks the audio processor, not browser module loading. For a release smoke test, open the generated HTML directly via `file://` in Chromium with normal web security, press Space and check for a moving spectrum and no console errors. A localhost-only test or a harness using `--disable-web-security` can hide local-file origin failures.
+
 ## Recipes and strikes
 
 | Profile | Starting pitch | Striker | Space | Resonators at default pitch |
