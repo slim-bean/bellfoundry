@@ -10,12 +10,20 @@ Open **`build/Bellfoundry.html`** in a current desktop browser. The file is self
 - Click the bell itself to change the contact point and strike. Angle 0° faces the listener. The height and angle sliders can reach around to the back.
 - Edit **Ø** under the bell to set the mouth diameter in meters. Press Enter to scale the entire shell. Doubling the diameter lowers the pitch one octave and multiplies the estimated mass by eight. Diameter and pitch are linked, not independent: recipes store the resulting pitch. Changing alloy holds pitch fixed and recalculates size.
 - Try **Minster** dry with iron, then wood, without changing velocity. Compare a zero mode split to a split of 2×. Listen to the slow pulse in the decay of **Temple**.
-- **Resonance modes** sets a cap, adding pairs from low to high without retuning the earlier ones. Try Minster at 2 (hum only), 10 (five principal pairs), then 64. **Mode split** controls beating within each pair, not the count. The readout shows used / available at the 48 kHz export rate. Temple has 48 modes; very high pitches or lower playback sample rates can reduce the available count to avoid aliasing.
-- The stationary chart marks the center and nominal strength of each resonance pair. The moving trace is the actual audio spectrum before the volume control. Hover to inspect beat rate and decay.
 - Selecting a factory bell replaces all settings. Changing the casting or space damps the current sound. Changes to mallet, speed and position apply to the next hit without stopping the tail.
 - Save a `.bell` recipe with the disk icon; reopen it with the folder. **Export WAV** renders one fresh 20-second strike at 48 kHz, independent of listening volume and mute. Use the CLI for longer decays and repeated impacts.
 
 The lab uses WebAssembly and AudioWorklet. If a browser disallows worklets from a local file, run `python3 -m http.server 8090 --bind 127.0.0.1 --directory build` and open `http://127.0.0.1:8090/Bellfoundry.html`. For use on another device, copy the HTML or serve it over HTTPS; ordinary LAN HTTP isn't a secure audio context.
+
+## Listen inside the bell
+
+Open [great-bell.bell](examples/great-bell.bell) with the folder button. This is a four-meter Minster with a steel striker and 2,048 resonators. Strike once on **All**, then again on **Original**. Most of the difference is in the attack. Try **Shell** alone, then switch back to **All** while it rings. Use **Dry** to compare families without a lingering room tail.
+
+- **Modes** is logarithmic. Type an even number in the readout, use the arrow keys for single pairs, or click **Max**. Minster at 2 isolates the hum; 10 gives the five principal pairs; 64 is the original bank. Beyond the original bank, each group adds a mixture of mode families, not simply ever-higher pitches.
+- **Original** solos the hand-voiced pairs. **Rim** follows the circumference, **Axial** runs up the wall, **Shell** combines both directions and **Local** concentrates around the lip, bow, shoulder and crown. Selecting a family outside the current cap expands the bank. Strike to excite newly added modes. Solos aren't normalized; some are much quieter than the complete bell.
+- **Mode split** controls beating within a pair. **HF damping** changes how quickly the treble fades: 0.25× gives a longer shimmer, 4× a shorter attack. At 1× the original damping is unchanged.
+- The chart shows the selected pairs at the 48 kHz export rate. Hover to inspect frequency, beating and decay. The moving trace measures browser playback before volume. High pitches and lower sample rates can leave fewer than 2,048 usable modes: pairs too close to Nyquist are excluded.
+- **Active** counts the unmuted resonators still ringing. **DSP** estimates the percentage of the real-time audio budget spent rendering blocks, not total device CPU. The worklet timer is coarse. If playback breaks up, lower Modes and strike again. Offline export doesn't need to run in real time.
 
 ## Build the native engine
 
@@ -58,9 +66,16 @@ The Node test checks the audio processor, not browser module loading. For a rele
 | `carillon` | E4 · 329.63 Hz | Steel | Tower | 64 |
 | `temple` | A2 · 110 Hz | Wood | Dry | 48 |
 
-Use `--modes 10` or `modes=10` in a recipe to set the same cap (even numbers from 2 through 64). Omit it for the full bank. Run `build/bellfoundry --help` for ranges. Recipes are UTF-8 `key=value` lines with optional `#` comment lines. See [vesper.bell](examples/vesper.bell). `profile` selects defaults, then recipe settings apply, then command-line overrides. `pitch` is in Hz, `velocity` in m/s, `height` is a fraction down the shell (0.91 at the sound bow), and `angle` is in degrees. Seed and settings together identify a casting.
+Set `--modes` (even, 2–2048), `--damping` (0.25–4) and `--family` (`all`, `original`, `rim`, `axial`, `shell`, `local`) or use the same keys without `--` in a recipe. The default sound is the original factory casting. Requesting an extension family without a cap selects the maximum. An explicit cap applies **before** the solo. Run `build/bellfoundry --help` for ranges.
+
+Recipes are UTF-8 `key=value` lines with optional `#` comment lines. See [vesper.bell](examples/vesper.bell). `profile` selects defaults, then recipe settings apply, then command-line overrides. `pitch` is in Hz, `velocity` in m/s, `height` is a fraction down the shell (0.91 at the sound bow), and `angle` is in degrees. Seed and settings together identify a casting.
 
 ```sh
+# Compare the same dry strike with and without the extension families.
+build/bellfoundry render build/full.wav --patch examples/great-bell.bell
+build/bellfoundry render build/original.wav --patch examples/great-bell.bell --family original
+build/bellfoundry inspect --modes 2048 --family rim
+
 # Try a different striker without modifying the recipe.
 build/bellfoundry render build/felt.wav --patch examples/vesper.bell --mallet felt --space dry
 

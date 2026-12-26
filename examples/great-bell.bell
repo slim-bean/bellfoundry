@@ -1,0 +1,17 @@
+# Bellfoundry 2
+# A four-meter bronze Minster, dry, with a steel face and slower treble decay.
+# Switch between All and Original, or try each extension family on its own.
+profile=minster
+alloy=bronze
+pitch=58.75
+decay=1.25
+damping=0.35
+split=1
+seed=1849
+modes=2048
+family=all
+mallet=steel
+velocity=2.7
+height=0.91
+angle=0
+space=dry

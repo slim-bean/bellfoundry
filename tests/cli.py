@@ -36,7 +36,20 @@ with tempfile.TemporaryDirectory() as tmp:
     limited.write_text('profile=minster\nmodes=10\n')
     assert '10 modes' in run(exe, 'inspect', '--patch', limited)
     assert '2 modes' in run(exe, 'inspect', '--patch', limited, '--modes', '2')
-    for k, v in [('modes', '3'), ('modes', '2.5'), ('modes', '0'), ('modes', '66'), ('velocity', 'nan'), ('angle', '-181'), ('pitch', '100hz'), ('seed', '4294967296'),
+    limited.write_text('# Bellfoundry 1\nprofile=temple\nmodes=64\n')
+    assert '48 modes' in run(exe, 'inspect', '--patch', limited)
+    assert '128 modes' in run(exe, 'inspect', '--patch', limited, '--modes', '128')
+    giant = examples / 'great-bell.bell'
+    text = run(exe, 'inspect', '--patch', giant)
+    assert '4.000 m' in text and '2048 modes' in text
+    for f in ['original', 'rim', 'axial', 'shell', 'local']:
+        lines = run(exe, 'inspect', '--patch', giant, '--family', f).splitlines()[3:]
+        assert lines and all(line.split()[-1] == f for line in lines)
+    assert '66 modes' in run(exe, 'inspect', '--modes', '66')
+    run(exe, 'inspect', '--family', 'rim', '--modes', '2', ok=False)
+    for k, v in [('modes', '3'), ('modes', '2.5'), ('modes', '0'), ('modes', '2050'),
+                 ('family', 'air'), ('damping', '.24'), ('damping', '4.1'),
+                 ('velocity', 'nan'), ('angle', '-181'), ('pitch', '100hz'), ('seed', '4294967296'),
                  ('seconds', 'inf'), ('hit', '0:2:'), ('hit', '20'), ('profile', 'bogus'), ('unknown', '1')]:
         run(exe, 'render', out, '--'+k, v, ok=False)
         assert not out.exists()

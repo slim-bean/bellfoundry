@@ -25,10 +25,13 @@ runInNewContext(JSON.parse(html.match(/const workletSource = (.+);/)[1]), {
 const dir = mkdtempSync(join(tmpdir(), 'bellfoundry-'));
 try {
   const cases = ['minster', 'carillon', 'temple'].flatMap((name,profile) =>
-    [undefined, 2, 10].map(limit => ({profile,name,limit})));
-  for (const {profile,name,limit} of cases) {
+    [undefined, 2, 10, 2048].map(limit => ({profile,name,limit})));
+  cases.push({profile:0,name:'minster',limit:2048,shell:true});
+  for (const {profile,name,limit,shell} of cases) {
+    messages.length=0;
     const file = join(dir, name+'.wav');
     const options = limit ? ['--modes',String(limit)] : [];
+    if (shell) options.push('--family','shell','--damping','.35');
     execFileSync(join(build, 'bellfoundry'), ['render', file, '--profile', name, '--seconds', '1', ...options]);
     const pcm = readFileSync(file);
     const node = new Processor({processorOptions: {module}});
@@ -38,11 +41,14 @@ try {
       return channels;
     };
     assert.ok(block().every(channel => !channel.some(Boolean)));
-    const [alloy,pitch,decay,split,seed,mallet,velocity,height,angle,space,modes] =
-      new Float64Array(api.memory.buffer, api.preset(profile), 11);
+    const [alloy,pitch,decay,split,seed,mallet,velocity,height,angle,space,modes,damping,family] =
+      new Float64Array(api.memory.buffer, api.preset(profile), 13);
+    const cap = limit ?? modes;
     node.port.onmessage({data: {
-      cast: [profile,alloy,pitch,decay,split,seed,limit ?? modes,space], strike: [mallet,velocity,height,angle]
+      id:7, cast: [profile,alloy,pitch,decay,split,seed,2048,shell ? .35 : damping,space],
+      listen:[cap,shell ? 4 : family], strike: [mallet,velocity,height,angle]
     }});
+    assert.ok(messages[0].active>0 && messages[0].active<=cap);
     // Ignore the CLI's end fade. Allow one integer step for libm and
     // multiply-add rounding differences between CPUs and WebAssembly.
     let peak = 0, error = 0;
@@ -56,14 +62,22 @@ try {
       }
     }
     // The isolated hum is quieter than the complete bell; no auto-gain.
-    assert.ok(peak > (limit === 2 ? .01 : .05) && peak < 1);
+    assert.ok(peak > (shell || limit === 2 ? .01 : .05) && peak < 1);
     assert.ok(error <= 1, `${name}: ${error} PCM steps of error`);
+    assert.ok(messages.some(m=>m.load !== null && Number.isFinite(m.load) && m.load>=0));
+    if (cap===2048) assert.ok(messages.at(-1).active<messages[0].active);
+    if (cap===2048 && !shell) {
+      node.port.onmessage({data:{listen:[2,0]}});
+      for (let i=0; i<42; i++) block();
+      assert.equal(messages.at(-1).active,2);
+    }
     node.port.onmessage({data:{stop:true}});
     for (let i=0; i<6; i++) block();
     assert.ok(block().every(channel => !channel.some(Boolean)));
-    console.log(`${name} (${limit ?? 'full'}): native vs worklet, max error ${error} PCM steps`);
+    assert.ok(messages.every(m=>m.id===7));
+    assert.ok(messages.at(-1).done && !messages.at(-1).active);
+    console.log(`${name} (${shell ? 'shell' : limit ?? 'factory'}): native vs worklet, max error ${error} PCM steps`);
   }
-  assert.deepEqual(messages, []);
 } finally {
   rmSync(dir, {recursive:true,force:true});
 }

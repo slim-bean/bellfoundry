@@ -47,7 +47,7 @@
         <div class="tune"><button id="down" aria-label="Down a semitone" title="Down a semitone">−</button><input type="range" id="pitch" min="0" max="1" step="any"><button id="up" aria-label="Up a semitone" title="Up a semitone">+</button></div>
       </div>
       <div class="control"><label for="decay">Decay <output for="decay"></output></label><input type="range" id="decay" min=".2" max="2.5" step=".01"></div>
-      <div class="control"><label for="modes" title="Add resonance pairs from low to high">Resonance modes <output for="modes"></output></label><input type="range" id="modes" min="2" max="64" step="2"></div>
+      <div class="control"><label for="damping" title="Shorten or lengthen the upper partials without changing the bass">HF damping <output for="damping"></output></label><input type="range" id="damping" min=".25" max="4" step=".05"></div>
       <div class="control"><label for="split" title="Separation between the two resonances in each mode pair">Mode split <output for="split"></output></label><input type="range" id="split" min="0" max="4" step=".01"></div>
       <div class="control"><label for="seed">Casting seed</label><div class="seed"><span>#</span><input id="seed" type="number" min="0" max="4294967295" step="1"><button class="icon" id="random" aria-label="Random casting seed" title="Try another casting"><svg><use href="#i-dice"/></svg></button></div></div>
     </section>
@@ -80,15 +80,30 @@
         <div class="choices" id="space" role="group" aria-label="Acoustic space"><button>Dry</button><button>Tower</button><button>Cathedral</button></div>
       </div>
     </section>
+    <section class="spectrum">
+      <div class="heading">
+        <h2><svg><use href="#i-bars"/></svg>Resonance <span id="count"></span></h2>
+        <div id="info"></div>
+        <div class="meters">
+          <span id="active" title="Unmuted resonators still ringing">0 active</span>
+          <span id="load" title="Estimated audio rendering time as a percentage of the real-time block budget, not whole-device CPU">DSP —</span>
+        </div>
+        <div class="volume"><button id="mute" class="icon" aria-label="Mute output" title="Mute output"><svg><use href="#i-volume"/></svg></button><input type="range" id="volume" min="0" max="100" value="55" aria-label="Listening volume"></div>
+      </div>
+      <div class="bank">
+        <div class="limit">
+          <label for="modes">Modes</label>
+          <input type="number" id="limit" aria-label="Exact mode count" min="2" max="2048" step="2" required>
+          <input type="range" id="modes" min="0" max="10" step="any" aria-label="Resonance modes" title="Logarithmic scale. Use arrow keys to add or remove one pair.">
+          <button id="maxModes" title="Use all available modes">Max</button>
+        </div>
+        <div class="choices" id="family" role="group" aria-label="Listen to a mode family">
+          <button>All</button><button>Original</button><button>Rim</button><button>Axial</button><button>Shell</button><button>Local</button>
+        </div>
+      </div>
+      <canvas id="chart" role="img" aria-label="Modal frequencies and live frequency spectrum"></canvas>
+    </section>
   </div>
-  <section class="spectrum">
-    <div class="heading">
-      <h2><svg><use href="#i-bars"/></svg>Resonance <span id="count"></span></h2>
-      <div id="info"></div>
-      <div class="volume"><button id="mute" class="icon" aria-label="Mute output" title="Mute output"><svg><use href="#i-volume"/></svg></button><input type="range" id="volume" min="0" max="100" value="55" aria-label="Listening volume"></div>
-    </div>
-    <canvas id="chart" role="img" aria-label="Modal frequencies and live frequency spectrum"></canvas>
-  </section>
   <div id="notice" role="status"></div>
 </main>
 <script>

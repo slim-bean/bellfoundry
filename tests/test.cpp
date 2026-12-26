@@ -64,7 +64,7 @@ void casting() {
     CHECK(single({}, d) == single({}));
     d.modes = 2;
     CHECK(single({}, d) != single({}));
-    for (unsigned n : {0, 1, 3, 66}) {
+    for (unsigned n : {0, 1, 3, 2049, 2050}) {
         d.modes = n;
         CHECK(!reduced.cast(d));
     }
@@ -122,6 +122,107 @@ void impacts() {
     CHECK(b.strike({}));
 }
 
+void extensions() {
+    Design d;
+    d.modes = Bell::maxModes;
+    auto b = std::make_unique<Bell>();
+    CHECK(b->cast(d) && b->modeCount() == 2048);
+    auto smaller = std::make_unique<Bell>();
+    for (unsigned limit : {64, 66, 128, 512, 1024, 2046}) {
+        d.modes = limit;
+        CHECK(smaller->cast(d) && smaller->modeCount() == limit);
+        for (unsigned i=0; i<limit; ++i) {
+            CHECK(b->mode(i).hz == smaller->mode(i).hz);
+            CHECK(b->mode(i).t60 == smaller->mode(i).t60);
+            CHECK(b->mode(i).family == smaller->mode(i).family);
+        }
+    }
+    d.modes = 2048;
+    d.damping = 4;
+    CHECK(smaller->cast(d));
+    bool high = false;
+    for (std::size_t i=0; i<b->modeCount(); i+=2) {
+        const auto& a = b->mode(i);
+        CHECK(a.hz > 0 && a.hz < b->mode(i+1).hz);
+        CHECK(a.family == b->mode(i+1).family);
+        CHECK(a.hz == smaller->mode(i).hz);
+        if (a.hz < 690) CHECK(a.t60 == smaller->mode(i).t60);
+        if (a.hz > 4000) {
+            CHECK(a.t60 == 4*smaller->mode(i).t60);
+            high = true;
+        }
+    }
+    CHECK(high);
+    d.damping = .24;
+    CHECK(!smaller->cast(d));
+    d.damping = 1;
+    CHECK(single({},d,13) == single({},d,7200));
+    // The solos partition the same bank; no solo-only normalization. The
+    // first family must reproduce the old dry instrument sample for sample.
+    auto all = single({},d);
+    Samples sum(all.size());
+    for (Family f : {Family::Original, Family::Rim, Family::Axial, Family::Shell, Family::Local}) {
+        b->silence();
+        b->listen(d.modes, f);
+        CHECK(b->strike({}));
+        auto solo = take(*b, sum.size());
+        CHECK(energy(solo) > 0);
+        if (f == Family::Original) CHECK(solo == single({}));
+        for (std::size_t i=0; i<sum.size(); ++i) sum[i] += solo[i];
+    }
+    for (std::size_t i=0; i<sum.size(); ++i) CHECK(std::abs(sum[i]-all[i]) < 1e-5);
+}
+
+void monitoring() {
+    Design d;
+    d.modes = 2048;
+    d.pitch = 58.75;
+    auto ref = std::make_unique<Bell>();
+    auto solo = std::make_unique<Bell>();
+    CHECK(ref->cast(d) && solo->cast(d));
+    CHECK(solo->activeModes() == 0);
+    CHECK(ref->strike({}) && solo->strike({}));
+    CHECK(solo->activeModes() == d.modes);
+    take(*ref, 8192);
+    take(*solo, 512);
+    solo->listen(10, Family::All);
+    take(*solo, 4096, 113);
+    CHECK(solo->activeModes() == 10);
+    solo->listen(d.modes, Family::All);
+    take(*solo, 3584, 128);
+    CHECK(solo->activeModes() == ref->activeModes());
+    const auto a = take(*ref, 4096), b = take(*solo, 4096);
+    for (std::size_t i=0; i<a.size(); ++i) CHECK(std::abs(a[i]-b[i]) < 1e-6);
+    // A second impact also has to advance any hidden states.
+    solo->listen(d.modes, Family::Rim);
+    take(*solo, 5000);
+    take(*ref, 5000);
+    CHECK(ref->strike({}) && solo->strike({}));
+    solo->listen(d.modes, Family::All);
+    const auto c = take(*ref, 4096), e = take(*solo, 4096);
+    for (std::size_t i=512; i<c.size(); ++i) CHECK(std::abs(c[i]-e[i]) < 1e-6);
+    take(*solo, 48000);
+    CHECK(solo->activeModes() > 0 && solo->activeModes() < d.modes);
+    solo->silence();
+    CHECK(solo->activeModes() == 0);
+
+    // Increase the bank during a collision: only the new impact should
+    // excite the newly added modes. Shared modes must keep their phase.
+    ref->silence();
+    ref->listen(10, Family::All);
+    solo->listen(10, Family::All);
+    CHECK(ref->strike({}) && solo->strike({}));
+    take(*ref, 5);
+    take(*solo, 5);
+    solo->listen(d.modes, Family::All);
+    CHECK(solo->activeModes() == 10);
+    CHECK(solo->strike({}) && solo->activeModes() == d.modes);
+    const auto base = take(*ref, 4096), combined = take(*solo, 4096);
+    const auto added = single({},d);
+    for (std::size_t i=0; i<combined.size(); ++i)
+        CHECK(std::abs(combined[i]-base[i]-added[i]) < 1e-5);
+}
+
 void stability() {
     // Stress tiny, very hard contacts at low sample rates, and large,
     // compliant contacts at the other extreme. Check Nyquist culling too.
@@ -132,8 +233,12 @@ void stability() {
                 d.alloy = alloy;
                 d.pitch = pitch;
                 d.split = 4;
+                d.modes = 2048;
+                d.damping = pitch == 45 ? .25 : 4;
                 Bell b;
                 CHECK(b.cast(d, rate));
+                CHECK(b.modeCount() > 0 && b.modeCount()%2 == 0);
+                if (pitch == 1200) CHECK(b.modeCount() < d.modes);
                 for (std::size_t i=0; i<b.modeCount(); ++i) CHECK(b.mode(i).hz < rate * .455);
                 for (auto m : {Mallet::Steel, Mallet::Felt}) {
                     b.silence();
@@ -177,6 +282,6 @@ void rooms() {
 } // namespace
 
 int main() {
-    try { casting(); impacts(); stability(); rooms(); }
+    try { casting(); impacts(); extensions(); monitoring(); stability(); rooms(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -14,6 +14,7 @@ public:
     bool strike(const Strike& strike) noexcept { return bell_.strike(strike); }
     void render(float* interleaved, std::size_t frames) noexcept;
     void silence() noexcept;
+    void listen(std::size_t limit, Family family) noexcept { bell_.listen(limit, family); }
     bool active() const noexcept { return bell_.active() || tail_ != 0; }
     const Bell& bell() const noexcept { return bell_; }
 
@@ -23,6 +24,7 @@ private:
         int length = 0, head = 0;
         float pole = 0, feedback = 0;
     };
+    void clearRoom() noexcept;
     void room(float in, float& left, float& right) noexcept;
     Bell bell_;
     std::array<Delay, 8> delays_{};

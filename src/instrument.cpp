@@ -33,6 +33,10 @@ bool Instrument::cast(const Design& d, Space space, int rate) noexcept {
 
 void Instrument::silence() noexcept {
     bell_.silence();
+    clearRoom();
+}
+
+void Instrument::clearRoom() noexcept {
     tail_ = 0;
     for (auto& d : delays_) {
         d.head = 0;
@@ -75,7 +79,8 @@ void Instrument::render(float* out, std::size_t frames) noexcept {
                 if (dry[i] != 0) tail_ = tailLength_;
                 if (tail_) {
                     room(dry[i], l, r);
-                    if (--tail_ == 0) silence();
+                    // The room may fall silent while a solo hides the hum.
+                    if (--tail_ == 0) clearRoom();
                 }
             }
             *out++ = guard(l);

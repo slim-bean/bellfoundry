@@ -9,6 +9,7 @@ namespace bellfoundry {
 enum class Profile { Minster, Carillon, Temple };
 enum class Alloy { Bronze, Brass, Steel };
 enum class Mallet { Iron, Steel, Wood, Felt };
+enum class Family { All, Original, Rim, Axial, Shell, Local };
 
 struct Design {
     Profile profile = Profile::Minster;
@@ -17,7 +18,8 @@ struct Design {
     double decay = 1.0;       // multiplier on all T60s
     double split = 1.0;       // casting asymmetry; zero = degenerate pairs
     std::uint32_t seed = 1849;
-    unsigned modes = 64;      // upper limit, in complete low-to-high pairs
+    unsigned modes = 64;      // cap in whole pairs, hand-voiced modes first
+    double damping = 1.0;     // high-frequency loss multiplier
 };
 
 struct Strike {
@@ -36,13 +38,14 @@ struct Mode {
     double hz, t60; // Hz, seconds to decay by 60 dB
     double radiation;
     unsigned order; // number of nodal diameters
+    Family family;
 };
 
 // One piece of metal. Strike adds an excitation; only cast() and silence()
 // discard existing vibrations. Single audio-thread ownership, no heap use.
 class Bell {
 public:
-    static constexpr std::size_t maxModes = 64;
+    static constexpr std::size_t maxModes = 2048;
     static constexpr std::size_t maxContacts = 4;
 
     // Invalid requests return false without changing the current instrument.
@@ -50,7 +53,12 @@ public:
     bool strike(const Strike& strike) noexcept;
     void render(float* mono, std::size_t frames) noexcept;
     void silence() noexcept;
-    bool active() const noexcept { return remaining_ != 0; }
+    // Monitor a subset of an existing casting. The other oscillators can
+    // rejoin in phase. The next strike excites up to limit modes; changing
+    // the limit doesn't require recasting or cutting off the low end.
+    void listen(std::size_t limit, Family family) noexcept;
+    bool active() const noexcept { return live_ != 0; }
+    std::size_t activeModes() const noexcept;
     Geometry geometry() const noexcept { return geometry_; }
     std::size_t modeCount() const noexcept { return count_; }
     const Mode& mode(std::size_t i) const noexcept { return modes_[i].info; }
@@ -60,17 +68,26 @@ private:
         Mode info;
         double a, b, back, y1, y2; // recurrence and state
         double axis, vertical, pickup;
-        std::size_t life;
+        double zone, width; // local modes only
+        double mix, target;
+        std::size_t life, skipped;
+        void catchUp() noexcept;
+    };
+    struct Collision {
+        double speed, depth, stiffness, loss;
+        double step(double dt) noexcept;
     };
     struct Contact {
         std::array<double, maxModes> weights;
-        double speed, depth, stiffness, loss;
-        double step(double dt) noexcept;
+        Collision bulk, face;
+        double coupling;
     };
     void excite(float* out, std::size_t frames) noexcept;
     std::array<Resonator, maxModes> modes_{};
     std::array<Contact, maxContacts> contacts_{};
-    std::size_t count_ = 0, touching_ = 0, remaining_ = 0, lifetime_ = 0;
+    std::array<std::uint16_t, maxModes> liveIndices_{};
+    std::size_t count_ = 0, limit_ = 0, struck_ = 0;
+    std::size_t touching_ = 0, live_ = 0, elapsed_ = 0;
     int rate_ = 0;
     Geometry geometry_{};
     double modulus_ = 0;

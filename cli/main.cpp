@@ -28,7 +28,9 @@ const char usage[] = R"(Bellfoundry · physical bell synthesizer
   --patch FILE.bell                     load a lab recipe; CLI options win
   --pitch HZ          45..1200          --alloy bronze|brass|steel
   --decay FACTOR      0.2..2.5          --split FACTOR     0..4
-  --modes COUNT       even, 2..64       limit resonators, lowest pairs first
+  --modes COUNT       even, 2..2048     limit resonators, original pairs first
+  --damping FACTOR    0.25..4           high-frequency loss (default 1)
+  --family all|original|rim|axial|shell|local   solo a family within the cap
   --seed INTEGER      0..4294967295     --space dry|tower|cathedral
   --mallet iron|steel|wood|felt          --velocity M/S     0.1..5
   --height FRACTION   0.2..1            --angle DEGREES    -180..180
@@ -40,6 +42,7 @@ constexpr const char* profiles[] = {"minster", "carillon", "temple"};
 constexpr const char* alloys[] = {"bronze", "brass", "steel"};
 constexpr const char* mallets[] = {"iron", "steel", "wood", "felt"};
 constexpr const char* spaces[] = {"dry", "tower", "cathedral"};
+constexpr const char* families[] = {"all", "original", "rim", "axial", "shell", "local"};
 
 std::string trim(const std::string& text) {
     auto start = text.find_first_not_of(" \t\r\n");
@@ -51,14 +54,19 @@ Options readPatch(const std::string& path) {
     if (!input) throw Error("Cannot read recipe: " + path);
     Options opts;
     std::string line;
+    bool legacy = false;
     while (std::getline(input, line)) {
         line = trim(line);
+        if (line == "# Bellfoundry 1") legacy = true;
         if (line.empty() || line[0] == '#') continue;
         const auto pos = line.find('=');
         if (pos == std::string::npos || !opts.emplace(trim(line.substr(0, pos)), trim(line.substr(pos + 1))).second)
             throw Error("Expected unique key=value in " + path + ": " + line);
     }
     if (input.bad()) throw Error("Error reading " + path);
+    // The old lab saved a cap of 64 for Temple even though only 48 existed.
+    if (legacy && opts.count("profile") && opts.at("profile") == "temple" &&
+        opts.count("modes") && opts.at("modes") == "64") opts["modes"] = "48";
     return opts;
 }
 
@@ -87,6 +95,8 @@ Patch patchFrom(const Options& opts) {
         else if (k == "pitch") d.pitch = number(k, v, 45, 1200);
         else if (k == "decay") d.decay = number(k, v, .2, 2.5);
         else if (k == "split") d.split = number(k, v, 0, 4);
+        else if (k == "damping") d.damping = number(k, v, .25, 4);
+        else if (k == "family") p.family = Family(choice(k, v, families));
         else if (k == "modes") {
             const double modes = number(k, v, 2, Bell::maxModes);
             if (std::fmod(modes, 2) != 0) throw Error("Expected an even number of modes");
@@ -102,6 +112,7 @@ Patch patchFrom(const Options& opts) {
         else if (k == "space") p.space = Space(choice(k, v, spaces));
         else throw Error("Unknown setting: " + k);
     }
+    if (!opts.count("modes") && p.family > Family::Original) d.modes = Bell::maxModes;
     return p;
 }
 
@@ -126,17 +137,19 @@ Event eventFrom(const std::string& hit, Strike strike, std::size_t frames) {
     return {frame, strike};
 }
 
-void inspect(const Bell& bell) {
+void inspect(const Bell& bell, Family family, std::size_t selected) {
     const auto g = bell.geometry();
     std::cout << std::fixed << std::setprecision(3) << "Estimated diameter: " << g.diameter << " m, mass: "
-              << std::setprecision(1) << g.mass << " kg\n" << bell.modeCount() << " modes\n"
-              << "  Order      Low Hz     High Hz    Beat Hz    T60 A (s)    T60 B (s)\n";
+              << std::setprecision(1) << g.mass << " kg\n" << selected << " modes\n"
+              << "  Order      Low Hz     High Hz    Beat Hz    T60 A (s)    T60 B (s)    Family\n";
     for (std::size_t i = 0; i < bell.modeCount(); i += 2) {
         const auto& a = bell.mode(i);
+        if (family != Family::All && family != a.family) continue;
         const auto& b = bell.mode(i + 1);
         std::cout << std::setw(7) << a.order << std::setprecision(3) << std::setw(12) << a.hz
                   << std::setw(12) << b.hz << std::setw(11) << b.hz - a.hz << std::setprecision(2)
-                  << std::setw(13) << a.t60 << std::setw(13) << b.t60 << '\n';
+                  << std::setw(13) << a.t60 << std::setw(13) << b.t60 << "    "
+                  << families[static_cast<unsigned>(a.family)] << '\n';
     }
 }
 
@@ -190,7 +203,13 @@ int run(int argc, char** argv) {
     const auto p = patchFrom(overrides);
     auto synth = std::make_unique<Instrument>();
     if (!synth->cast(p.design, p.space, output::rate)) throw Error("Invalid casting");
-    if (command == "inspect") { inspect(synth->bell()); return 0; }
+    const auto& bell = synth->bell();
+    std::size_t selected = 0;
+    for (std::size_t i = 0; i < bell.modeCount(); ++i)
+        if (p.family == Family::All || p.family == bell.mode(i).family) ++selected;
+    if (!selected) throw Error("No modes in this family at the selected pitch and cap");
+    if (command == "inspect") { inspect(bell, p.family, selected); return 0; }
+    synth->listen(p.design.modes, p.family);
     const auto frames = static_cast<std::size_t>(std::round(seconds * output::rate));
     std::vector<Event> events;
     if (hits.empty()) hits.push_back("0");
