@@ -128,6 +128,22 @@ python3 examples/tree_export.py build/minster.wav build/tree-preview.wav --wake
 
 Right: mono fold-down at −12 dB. Left: low-passed fold-down at −36 dB. `--wake` **prepends one second** with a −46 dBFS, 200 Hz subwoofer wake tone from 250–1000 ms. Omit it to preserve strike times. This is a preview, not a drop-in replacement for scheduled recordings with their own light cues. Audition the original stereo WAV on normal speakers.
 
+### Buffered desktop-to-player stream (experimental)
+
+`render -` writes a finite WAV to stdout as it is synthesized. The optional [tree stream adapter](examples/tree_stream.py) reads that pipe, applies exactly the same calibration as the offline adapter **on the desktop**, then pipes raw PCM through SSH to a remote `aplay`. No receiver install, extra listening port or remote file is needed. The desktop need not have ALSA. The remote needs SSH, key-based login, a verified host key and ALSA utilities.
+
+```sh
+# Bash: silent end-to-end test on a receiver you control. Replace USER@HOST.
+set -o pipefail
+build/bellfoundry render - --score examples/coupling.score --modes 2048 \
+  --space cathedral --gain -6 --seconds 25 | \
+  python3 examples/tree_stream.py USER@HOST --device null --wake
+```
+
+`null` is the default. Only select the actual DAC with `--device` during a coordinated test, with the speakers turned down and the device free. **Do not pipe uncalibrated `render -` output straight to a split subwoofer/speaker DAC.** This adapter expects the original stereo signal, not an already calibrated WAV.
+
+The stream is 48 kHz stereo S16_LE (1.536 Mbit/s before SSH overhead). The player requests a 250 ms ALSA buffer (`--buffer-ms 80..1000`); network and pipe queues add variable delay. `--wake` adds one second to the timeline. This is for buffered performances, not interactive pads, guaranteed synchronized lighting or automatic failover. It neither arbitrates audio with Evergreen nor changes its schedule. Keep local scheduled files available when the desktop or network is down.
+
 ## Inside the foundry
 
 - [`include/bellfoundry/`](include/bellfoundry/) — public C++ types and factory presets

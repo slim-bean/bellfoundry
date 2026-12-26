@@ -25,28 +25,40 @@ def wake():
     return data
 
 
-def export(source, output, preroll):
+def validate(src):
+    if src.getparams()[:3] != (2, 2, RATE) or not src.getnframes():
+        raise ValueError('expected a nonempty 48 kHz, 16-bit stereo WAV')
+
+
+def blocks(src, preroll):
+    if preroll:
+        yield wake()
     # Two cascaded 120 Hz one-poles pass the existing hum without inventing
     # a new fundamental. No normalization: harder strikes remain louder.
     alpha = 1 - math.exp(-2*math.pi*120/RATE)
     low = bass = 0.0
+    remaining = src.getnframes()
+    while remaining:
+        n = min(960, remaining)  # 20 ms
+        frames = src.readframes(n)
+        if len(frames) != 4*n:
+            raise ValueError('truncated WAV stream')
+        remaining -= n
+        data = bytearray()
+        for left, right in struct.iter_unpack('<hh', frames):
+            mono = (left + right) / 2
+            low += alpha * (mono - low)
+            bass += alpha * (low - bass)
+            data.extend(struct.pack('<hh', round(SUB*bass), round(MAIN*mono)))
+        yield data
+
+
+def export(source, output, preroll):
     with wave.open(str(source), 'rb') as src:
-        if src.getparams()[:3] != (2, 2, RATE):
-            raise ValueError('expected a 48 kHz, 16-bit stereo WAV')
+        validate(src)
         with output.open('xb') as handle, wave.open(handle, 'wb') as dst:
             dst.setparams((2, 2, RATE, 0, 'NONE', ''))
-            if preroll:
-                dst.writeframesraw(wake())
-            while True:
-                frames = src.readframes(4096)
-                if not frames:
-                    break
-                data = bytearray()
-                for left, right in struct.iter_unpack('<hh', frames):
-                    mono = (left + right) / 2
-                    low += alpha * (mono - low)
-                    bass += alpha * (low - bass)
-                    data.extend(struct.pack('<hh', round(SUB*bass), round(MAIN*mono)))
+            for data in blocks(src, preroll):
                 dst.writeframesraw(data)
 
 

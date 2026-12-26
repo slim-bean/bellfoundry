@@ -48,6 +48,7 @@ if(BUILD_TESTING)
     add_test(NAME carillon COMMAND carillon_tests)
     if(Python3_Interpreter_FOUND)
         add_test(NAME cli COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.py" $<TARGET_FILE:bellfoundry>)
+        add_test(NAME stream COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/stream.py" $<TARGET_FILE:bellfoundry>)
     endif()
 endif()
 
