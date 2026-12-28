@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellfoundry · Private library</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5ebd5;background:radial-gradient(ellipse at top,#193836,#0a1619 75%);min-height:100vh;font:16px/1.55 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:7vh 24px}header,small{color:#e5bd81;letter-spacing:.18em;font-size:12px;text-transform:uppercase}h1,h2{font:normal 46px Georgia;margin:14px 0}h2{font-size:28px;overflow-wrap:anywhere}p{color:#b4cac3;margin:8px 0 20px}article{background:#08191cbf;border:1px solid #d5edf02b;border-radius:22px;padding:24px;margin-bottom:28px}audio,canvas,input{display:block;width:100%}audio{color-scheme:dark}canvas{height:160px;margin:8px 0 18px}input,button{font:inherit;color:inherit;border:1px solid #c8e9dd33;border-radius:12px;background:#ffffff08;padding:12px 16px}button{display:flex;align-items:center;justify-content:space-between;width:100%;margin:8px 0;gap:12px;text-align:left;cursor:pointer;overflow-wrap:anywhere}button[aria-current=true]{border-color:#d6b576;background:#d6b57616}button:hover{background:#ffffff15}button span{font-size:14px;color:#b4cac3;text-align:right;min-width:5em}input{margin:0 0 16px}a{color:#e5bd81}footer{display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:14px}#info{color:#b4cac3}[hidden]{display:none}@media(max-width:550px){main{padding:24px 14px}article{padding:16px}h1{font-size:36px}canvas{height:125px}}
+</style>
+<main><header>Bellfoundry &nbsp; / &nbsp; Private collection</header><h1>Listening room</h1>
+<p id="summary"></p>
+<article hidden><small>Desktop stereo · 48 kHz</small><h2></h2><div id="info"></div>
+<canvas aria-label="Strike timeline, low pitches at the bottom. Click to seek."></canvas>
+<audio controls preload="metadata"></audio>
+<footer><a id="wave" download>Save WAV</a><a id="score" download>Score ZIP</a><a id="cues" download>Lighting cues</a></footer></article>
+<input type="search" aria-label="Search music" placeholder="Filter by title or room…"><div id="list"></div></main>
+<script>
+const library=/*LIBRARY*/;
+const $=s=>document.querySelector(s), player=$('audio'), canvas=$('canvas'), ctx=canvas.getContext('2d');
+let current, bounds;
+$('#summary').textContent=library.length? `${library.length} local arrangement${library.length===1?'':'s'} · Mellow & Colossus`:'No arrangements yet. Add local scores to the inbox and run the importer.';
+function draw(){
+  if(!current)return;
+  const w=canvas.width,h=canvas.height, progress=player.currentTime*1000/current.duration_ms;
+  ctx.clearRect(0,0,w,h);
+  const [low,high]=bounds;
+  for(const [time,n,v] of current.cues){
+    const x=time/current.duration_ms*w, y=(high-n)/(high-low)*(h-18)+9;
+    ctx.fillStyle=n<48?'#ef9a62':n<65?'#79d7bf':'#ffdf98';
+    ctx.globalAlpha=(.4+.6*v/127)*(x<w*progress?.5:1);
+    ctx.fillRect(x,y-3,Math.min(w*.025,24),6);
+  }
+  ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.fillRect(w*progress,0,2,h);
+}
+function resize(){canvas.width=canvas.clientWidth*2;canvas.height=canvas.clientHeight*2;draw()}
+function select(song){
+  current=song;player.pause();player.src=song.audio;
+  $('article').hidden=false;$('h2').textContent=song.title;
+  const pitches=new Set(song.cues.map(c=>c[1]));bounds=[Math.min(...pitches)-1,Math.max(...pitches)+1];
+  $('#info').textContent=`${pitches.size} bells · ${song.cues.length} strikes · ${song.space} · ${song.speed}× · ${song.transpose} st · ${song.gain} dB`+(song.tracks?' · tracks '+song.tracks.join(', '):'');
+  $('#wave').href=song.audio;$('#wave').download=song.title+'.wav';
+  $('#score').hidden=!song.bundle;
+  $('#score').href=song.audio.replace('preview.wav','score.zip');
+  $('#cues').href=song.audio.replace('preview.wav','cues.json');
+  resize();list();
+}
+function list(){
+  const box=$('#list');box.replaceChildren();
+  for(const item of library){
+    if(!(item.title+' '+item.space).toLowerCase().includes($('input').value.toLowerCase()))continue;
+    const b=document.createElement('button'),detail=document.createElement('span');
+    b.textContent=item.title;detail.textContent=item.space+' · '+Math.round(item.duration_ms/1000)+'s';
+    b.append(detail);b.setAttribute('aria-current',item===current);b.onclick=()=>select(item);box.append(b);
+  }
+}
+canvas.onclick=e=>{if(current)player.currentTime=e.offsetX/canvas.clientWidth*current.duration_ms/1000};
+player.ontimeupdate=draw;window.onresize=resize;$('input').oninput=list;
+if(library.length)select(library[0]);
+</script></html>

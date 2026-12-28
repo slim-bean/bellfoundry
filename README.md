@@ -124,6 +124,32 @@ hit bass 2.75:1.2:0.88:20
 - `--threads` includes the caller; default up to eight, limited by the number of bells. `--engine auto` uses AVX2 on supported x86 GCC/Clang builds. Other targets fall back to scalar. `--engine scalar --threads 1` is the reference. Single-bell renders without a score still default to scalar for compatibility.
 - With no score, `bench` strikes every bell in unison four times per second (default 22 low Minsters at 2,048 modes). It measures synthesis, not WAV conversion, playback, or network throughput. Look at the slowest blocks as well as the average. A block over budget indicates a possible need for buffering, **not** an observed dropout. See [model notes](docs/model.md#native-ensembles) for architecture and embedding.
 
+## Private score arranger
+
+The optional [arranger](arranger/arrange.py) turns local MIDI (type 0/1), MusicXML (`.musicxml`, `.xml`, `.mxl`), ABC and Humdrum `**kern` files into stereo bell performances. Build the native CLI first, then set up Python 3.10+ in a separate environment:
+
+```sh
+python3 -m venv build/arranger-env
+. build/arranger-env/bin/activate
+pip install -r arranger/requirements.txt
+python tests/arranger.py
+mkdir -p ~/Music/Bellfoundry/Inbox
+python arranger/demo.py ~/Music/Bellfoundry/Inbox/Glass.mid
+python arranger/arrange.py ~/Music/Bellfoundry/Inbox
+```
+
+Open `~/Music/Bellfoundry/Library/index.html` directly in a browser. Select an arrangement, press Play, or click the strike timeline to seek. Nothing plays automatically. Drop more scores into Inbox and repeat the last command; the importer scans one directory level, caches by file content, name and settings, and keeps previous variations. To remove an entry, move its generated directory out of Library and the source out of Inbox before rerunning. Keep both directories outside Git. After installing dependencies no network service is needed. Import only trusted local files.
+
+```sh
+python arranger/arrange.py song.mid --list
+python arranger/arrange.py song.mid --track 1 --track 2 --space cathedral --speed 0.9 --transpose -5
+python arranger/arrange.py piece.mxl --library /path/to/private/library --tail 12 --gain -18
+```
+
+Mido merges track timing including conductor tempo changes. Verovio converts notation first; verify repeats, dynamics and tempo, especially for ABC. Use one work per file. Track numbers start at zero. Each pitch drives one persistent shell: wood-struck Mellow above the bass register, steel-struck Colossus below C3. Repeated pitches shorten the chosen decay. Simultaneous unisons use the highest velocity. Notes outside MIDI 30–86 shift by octaves. Channel 10 percussion is skipped; bends, pedals, program changes and note releases do not control the bells. Limits: 600 seconds including a 250 ms lead and final tail. Long, dense scores can take time and disk space (about 11 MiB/minute of audio).
+
+Each entry includes `preview.wav`, a reusable `music.score` with its `.bell` recipes, and `cues.json` containing `[milliseconds, sounding MIDI pitch, velocity]` from the WAV start. The score ZIP bundles the recipes and cues, not the input or WAV. **Desktop stereo is not a calibrated split-channel tree mix.** No tree connection, schedule changes or automatic deployment.
+
 ## First customer: Evergreen
 
 `examples/tree_export.py` adapts an ordinary Bellfoundry WAV to the RGBLED tree's unusual DAC routing **offline**. It only creates a new file; it doesn't contact the Pi or change the working show.

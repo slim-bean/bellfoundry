@@ -4,3 +4,13 @@
 /.venv/
 *.wav
 __pycache__/
+# Keep local score imports and private listening libraries out of source control.
+/Inbox/
+/Library/
+/private/
+*.mid
+*.midi
+*.musicxml
+*.mxl
+*.krn
+*.abc
